@@ -161,28 +161,6 @@ function timeline() {
     return '<p class="'+tone+'">'+(tone==='submitted'?'<strong>Submitted</strong><br>':'')+esc(line)+'</p>';
   }).join(''):'<p class="hint">Your first submission and its result will appear here.</p>');
 }
-function resultDock() {
-  let dock=$('#resultDock');
-  const visible=page==='play'&&state&&state.phase!=='lobby';
-  document.body.classList.toggle('playing',!!visible);
-  if(!visible){dock?.remove();return;}
-  if(!dock){dock=document.createElement('section');dock.id='resultDock';dock.setAttribute('aria-label','Latest move status');document.body.append(dock);}
-  const outcome=state.log.findLast(line=>/^(Accepted|Declined) · /.test(line));
-  const reviewing=state.phase==='review';
-  const tone=reviewing?'pending':outcome?.startsWith('Accepted')?'accepted':outcome?'declined':'neutral';
-  const title=reviewing?(state.pending?.ruling?.verdict==='unresolved'?'Needs review':state.pending?.stage==='learn'?'Try again':'Answer under review'):outcome?.startsWith('Accepted')?'Answer accepted':outcome?'Answer declined':'Ready to play';
-  const detail=reviewing?(state.pending?.aiError||state.log.at(-1)||'Waiting for the table.'):outcome?.split(' · ').slice(1).join(' · ')||'Select a card, then a space on the grid.';
-  const content='<div class="result-symbol" aria-hidden="true">'+icon(tone==='accepted'?'check':tone==='declined'?'close':'info',22)+'</div><div class="result-copy" role="status" aria-live="polite" aria-atomic="true"><strong>'+title+'</strong><p>'+esc(detail)+'</p></div>'+btn('moveDetails','Details','secondary')+btn('history','Timeline','textbtn');
-  dock.className='result-dock '+tone;
-  if(dock.innerHTML!==content)dock.innerHTML=content;
-}
-function moveDetails() {
-  const index=state.log.findLastIndex(line=>/^(Accepted|Declined) · /.test(line));
-  const previous=state.log.slice(0,index).findLastIndex(line=>/^(Accepted|Declined) · /.test(line));
-  const reason=state.log.slice(previous+1,index).findLast(line=>/^(AI decision|Groq referee|Tutor feedback) · /.test(line));
-  const pending=state.pending;
-  modal(pending?'Current review':'Last answer',pending?'<blockquote>'+esc(pending.challenge?.text??pending.explanation)+'</blockquote>'+(pending.objections||[]).map(o=>'<p><b>Objection:</b> '+esc(o)+'</p>').join('')+(pending.ruling?'<blockquote>'+esc(pending.ruling.reason)+'</blockquote>':'<p>'+esc(pending.aiError||(state.solo?state.feedback:'')||'Waiting for the table to finish reviewing.')+'</p>'):index>=0?'<p>'+esc(state.log[index])+'</p>'+(reason?'<blockquote>'+esc(reason)+'</blockquote>':'<p>Decided by the table’s votes.</p>'):'<p>Select a card from your hand and place it next to a card on the grid.</p>');
-}
 function render() {
   const openPanels=[...app.querySelectorAll('details[data-panel][open]')].map(el=>el.dataset.panel);
   const prev=document.activeElement,focusId=prev?.id;
@@ -190,7 +168,7 @@ function render() {
   $('#playnav').classList.toggle('on',page==='play');$('#decknav').classList.toggle('on',page==='library');
   if(page==='library')library();else if(!state)home();else if(state.phase==='lobby')lobby();else game();
   for(const id of openPanels)app.querySelector('[data-panel="'+id+'"]')?.setAttribute('open','');
-  resultDock();
+  document.body.classList.toggle('playing',page==='play'&&!!state&&state.phase!=='lobby');
   if(focusId&&app.contains(document.getElementById(focusId))){const el=document.getElementById(focusId);el.focus({preventScroll:true});if(start!=null)try{el.setSelectionRange(start,end);}catch{}}
 }
 function apply(data) {
@@ -259,8 +237,6 @@ document.addEventListener('click',async e=>{
   const action=b.dataset.action,id=Number(b.dataset.id);
   switch(action) {
     case 'close':dialog.close();return;
-    case 'moveDetails':moveDetails();return;
-    case 'history':modal('Move timeline','<p class="hint">Submissions, connections &amp; results</p><div class="history-list">'+timeline()+'</div>');return;
     case 'soloTab':mode='solo';render();return;
     case 'soloSkip':await move({type:'soloSkip'});return;
     case 'hint':notify('Preparing your hint…');await move({type:'hint'});return;
