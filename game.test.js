@@ -98,12 +98,11 @@ test('private split vote, clarification, Groq referee and deferred scoring',asyn
  act(s,1,{type:'vote',choice:'agree',links});
  assert.deepEqual(view(s,2).pending.votes,{1:true});
  act(s,2,{type:'vote',choice:'disagree',text:'Check the dimensions',links:[]});
- assert.equal(s.pending.stage,'learn');
+ assert.equal(s.pending.stage,'dispute');
  act(s,1,{type:'rescue',text:'Try two by two matrices.'});
  assert.equal(s.players[1].rescue,0);
  assert.throws(()=>act(s,2,{type:'worked'}));
- act(s,0,{type:'worked'});act(s,0,{type:'revise',text:'For a square matrix the dimensions match.'});
- for(const i of [1,2])act(s,i,{type:'vote',choice:'unsure',links:[]});
+ act(s,0,{type:'worked'});
  assert.equal(s.pending.stage,'dispute');
  await assert.rejects(judge(s,0,''),/awaiting activation/);
  await assert.rejects(judge(s,0,'test',async()=>new Response(null,{status:429})),/usage limit/);
@@ -136,4 +135,16 @@ test('solo learner gets coaching, revises, reviews the opponent and finishes a m
    else await soloStep(s,{type:'soloNext'},'test',tutor);
  }
  assert.equal(s.phase,'over');assert.ok(s.players[1].score>0);
+});
+import {giveHint} from './hints.js';
+test('difficulty pools, hint limits, private hints and failed hints',async()=>{
+ for(const [difficulty,modules,limit] of [['beginner',2,5],['intermediate',4,3],['advanced',8,2]]){
+   const s=createRoom('ABCDEF','Learner','human');startSolo(s,difficulty);
+   assert.equal(s.options.modules.length,modules);assert.equal(view(s,0).hintsLeft,limit);
+   if(difficulty==='beginner')assert.ok([...s.deck,...Object.values(s.board),...s.players.flatMap(p=>p.hand)].every(id=>DECK[id].points<=2));
+   await assert.rejects(giveHint(s,0,'test',async()=>({index:99,text:'bad'})));assert.equal(s.players[0].score,0);
+   for(let i=0;i<limit;i++)await giveHint(s,0,'test',async()=>({index:0,text:'Compare the columns.'}));
+   assert.equal(s.players[0].score,-limit);assert.equal(view(s,1).hint,undefined);
+   await assert.rejects(giveHint(s,0,'test',async()=>({index:0,text:'extra'})),/all your hints/);
+ }
 });

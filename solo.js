@@ -4,16 +4,18 @@ import {available,connected,points} from './public/rules.js';
 import {tutorJson} from './referee.js';
 import {lessons} from './public/learn.js';
 
-export function startSolo(s){
+export function startSolo(s,difficulty='beginner'){
+  requireThat(['beginner','intermediate','advanced'].includes(difficulty),'Choose a difficulty.');
+  s.difficulty=difficulty;
   joinRoom(s,s.players[0].name==='AI tutor'?'AI partner':'AI tutor',null);
   s.solo=true;
-  act(s,0,{type:'start',options:{...s.options,modules:[0,1,2,3],mode:'adjacent',fair:false}});
+  act(s,0,{type:'start',options:{...s.options,modules:difficulty==='advanced'?[0,1,2,3,4,5,6,7]:difficulty==='intermediate'?[0,1,2,3]:[0,1],mode:difficulty==='advanced'?'strict':'adjacent',fair:false,hintLimit:difficulty==='beginner'?5:difficulty==='advanced'?2:3,easy:difficulty==='beginner'}});
 }
 function bestPracticeMove(s){
   let best;
   for(const pos of available(s.board)){
     const [x,y]=pos.split(',').map(Number);
-    const links=connected(s.board,x,y,'adjacent');
+    const links=connected(s.board,x,y,s.options.mode);
     for(const id of s.players[1].hand){
       const affinity=links.filter(l=>DECK[l.id].module===DECK[id].module).length;
       const rank=affinity*3+points(id,links)-4*links.length;
@@ -44,9 +46,10 @@ export async function soloStep(s,a,secret,ask=tutorJson){
       const answer=await teach('Review all connections. Include a boolean correct. If false, identify the missing step and give a hint. If true, explain why.',{card:DECK[p.id].name,connections:p.links.map(l=>DECK[l.id].name),claim:p.explanation});
       requireThat(typeof answer.correct==='boolean','Retry the tutor review.');
       s.feedback=answer.text;
+      s.log.push('Tutor feedback · '+answer.text);
       if(answer.correct)finishReview(s,p.links);
       else if(p.revised)finishReview(s,[]);
-      else p.stage='learn';
+      else {p.stage='learn';s.log.push('Revise your explanation · '+answer.text);}
     }catch{p.stage='learn';s.feedback='The AI is unavailable. Use the module hint, retry your explanation, or withdraw the card.';}
     return;
   }

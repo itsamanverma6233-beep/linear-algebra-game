@@ -1,3 +1,4 @@
+import {giveHint} from './hints.js';
 import {startSolo,soloStep} from './solo.js';
 import {judge} from './referee.js';
 import {finishReview,createRoom,joinRoom,act,view,requireThat} from './game.js';
@@ -27,7 +28,7 @@ export async function api(request,db,secret) {
       await db.prepare('DELETE FROM rooms WHERE expires < ?').bind(now).run();
       if (!row) {
         const s=createRoom(code,a.name,token);
-        if(a.solo===true)startSolo(s);
+        if(a.solo===true)startSolo(s,a.difficulty);
         const result=await db.prepare('INSERT OR IGNORE INTO rooms (code,revision,data,expires) VALUES (?,1,?,?)').bind(code,JSON.stringify(s),expires).run();
         if (result.meta.changes) return json({state:view(s,0),revision:1});
         row=await read();
@@ -43,14 +44,25 @@ export async function api(request,db,secret) {
     if (me<0) return json({error:'Join this table first.'},403);
     if (a.type!=='join') {
       if (a.revision!==row.revision) return json({error:'The table changed. Review the latest move and try again.'},409);
-      if(s.solo){
+      if(a.type==='hint'){await giveHint(s,me,secret);
+      }else if(s.solo){
         requireThat(me===0,'Only the learner can play this match.');
         await soloStep(s,a,secret);
       }else if(a.type==='referee'){
         const ruling=await judge(s,me,secret);
         s.pending.ruling=ruling;s.log.push('Groq referee · '+ruling.verdict+' · '+ruling.reason);
         if(ruling.verdict==='verified')finishReview(s,s.pending.links);
-      }else act(s,me,a);
+        else if(ruling.verdict==='incorrect')finishReview(s,[]);
+      }else {
+        act(s,me,a);
+        if(s.phase==='review'&&s.pending.stage==='dispute'&&!s.pending.ruling){
+          try{
+            const ruling=await judge(s,s.pending.challenge?.by??s.turn,secret);
+            s.pending.ruling=ruling;s.log.push('AI decision · '+ruling.verdict+' · '+ruling.reason);
+            if(ruling.verdict!=='unresolved')finishReview(s,ruling.verdict==='verified'?s.pending.links:[]);
+          }catch{ s.pending.aiError='AI review unavailable. Retry the referee or save this appeal.';s.log.push(s.pending.aiError);}
+        }
+      }
     }
     const result=await db.prepare('UPDATE rooms SET data = ?, revision = revision+1, expires = ? WHERE code = ? AND revision = ?').bind(JSON.stringify(s),expires,code,row.revision).run();
     if (!result.meta.changes) return json({error:'Another player updated the table. Please try again.'},409);

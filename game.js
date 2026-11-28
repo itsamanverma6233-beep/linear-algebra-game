@@ -38,9 +38,9 @@ function deal(s,opts) {
   const modules=[...new Set(opts.modules)].filter(n=>Number.isInteger(n)&&n>=0&&n<8);
   const first=opts.first;
   requireThat(Number.isInteger(first)&&s.players[first],'Choose a starting player.');
-  const deck=DECK.map((_,i)=>i).filter(i=>modules.includes(DECK[i].module));
+  const deck=DECK.map((_,i)=>i).filter(i=>modules.includes(DECK[i].module)&&(!opts.easy||DECK[i].points<=2));
   requireThat(deck.length>=1+s.players.length*6,'Choose more modules to deal six cards to each player and one to the board.');
-  s.options={fair:opts.fair!==false,coop:!!opts.coop,missions:!!opts.missions,target:opts.target,mode:opts.mode,modules,first,challenge:!!opts.challenge,support:!!opts.support};
+  s.options={hintLimit:opts.hintLimit??3,fair:opts.fair!==false,coop:!!opts.coop,missions:!!opts.missions,target:opts.target,mode:opts.mode,modules,first,challenge:!!opts.challenge,support:!!opts.support};
   s.discoveries=[];s.appeals=[];s.players.forEach(p=>{p.rescue=1;p.mission=Math.floor(Math.random()*3);});
   s.deck=shuffle(deck);s.board['0,0']=take(s);s.turn=first;
   for (let i=0;i<6;i++) for (let j=0;j<s.players.length;j++) s.players[(first+j)%s.players.length].hand.push(take(s));
@@ -53,6 +53,7 @@ function award(s,i,n) {
   if (s.players[i].score>=s.options.target&&!s.crossed.includes(i)) {s.crossed.push(i);s.finishing=true;}
 }
 function advance(s) {
+  s.hints={};
   s.pending=null;
   s.turn=(s.turn+1)%s.players.length;
   if ((s.finishing&&s.turn===s.options.first)||s.players.every(p=>p.hand.length===0)) {
@@ -85,8 +86,8 @@ export function finishReview(s,links) {
     active.hand.splice(active.hand.indexOf(p.id),1);
     const drawn=take(s);
     if (drawn!==undefined) active.hand.push(drawn);
-    log(s,s.players[receiver].name+' scored '+total+' with '+DECK[p.id].name+'.'+(p.support&&!p.challenge?' '+s.players[p.support.by].name+' earned 2 for support.':''));
-  } else log(s,active.name+' took '+DECK[p.id].name+' back into hand.');
+    log(s,'Accepted · '+s.players[receiver].name+' scored '+total+' with '+DECK[p.id].name+'.'+(p.support&&!p.challenge?' '+s.players[p.support.by].name+' earned 2 for support.':''));
+  } else log(s,'Declined · '+active.name+' took '+DECK[p.id].name+' back into hand.');
   advance(s);
 }
 export function act(s,who,a) {
@@ -109,8 +110,8 @@ export function act(s,who,a) {
   }
   if(s.phase==='review'&&s.pending.stage){
     const p=s.pending, presenter=p.challenge?.by??s.turn;
-    if(a.type==='worked'){requireThat(who===presenter,'The presenter chooses whether to use half credit.');p.worked=true;return;}
-    if(a.type==='rescue'){requireThat(who!==presenter&&active.rescue>0&&short(a.text),'Spend a rescue token with a hint.');active.rescue--;p.rescue=short(a.text);return;}
+    if(a.type==='worked'){requireThat(who===presenter,'The presenter chooses whether to use half credit.');p.worked=true;log(s,active.name+' revealed module examples (half credit).');return;}
+    if(a.type==='rescue'){requireThat(who!==presenter&&active.rescue>0&&short(a.text),'Spend a rescue token with a hint.');active.rescue--;p.rescue=short(a.text);log(s,active.name+' offered a rescue hint.');return;}
     if(a.type==='revise'){requireThat(who===presenter&&p.stage==='learn'&&short(a.text,1200),'The presenter can clarify once.');if(p.challenge)p.challenge.text=short(a.text,1200);else p.explanation=short(a.text,1200);p.revised=true;p.stage=null;p.votes={};return;}
     if(a.type==='defer'){requireThat(who===presenter,'The presenter can save the appeal.');const base=points(p.id,p.links);(s.appeals??=[]).push({id:p.id,by:presenter,text:p.challenge?.text??p.explanation,ruling:p.ruling,objections:p.objections,links:p.links.map(l=>l.id),total:p.worked&&base>0?Math.ceil(base/2):base});advance(s);return;}
     requireThat(a.type==='chat','Finish reviewing this dispute first.');
@@ -140,6 +141,7 @@ export function act(s,who,a) {
     requireThat(links.length,'Connect to at least one neighboring card.');
     const explanation=short(a.text,1200);requireThat(explanation,'Explain your connection before submitting.');
     s.pending={id:a.id,x:a.x,y:a.y,links,explanation,votes:{},challenge:null,support:null};
+    log(s,active.name+' played '+DECK[a.id].name+' · '+explanation);
     s.phase='review';return;
   }
   requireThat(s.phase==='review'&&(who!==s.turn||(a.type==='vote'&&s.pending.challenge)),'Only other players can review this move.');
@@ -162,11 +164,12 @@ export function act(s,who,a) {
     requireThat(a.choice!=='disagree'||objection.length>=5,'Explain the mathematical objection.');
     requireThat(a.choice!=='agree'||selected.length,'Choose a connection to accept.');
     p.votes[who]={choice:a.choice,selected,objection};
+    log(s,active.name+' '+(a.choice==='disagree'?'disagreed · '+objection:a.choice==='agree'?'agreed':'is unsure')+'.');
     if(Object.keys(p.votes).length===s.players.length-1){
       const votes=Object.values(p.votes),yes=votes.filter(v=>v.choice==='agree');
       const agreed=p.links.filter(l=>yes.length&&yes.every(v=>v.selected.includes(l.pos)));
       if(agreed.length&&!votes.some(v=>v.choice==='disagree'))finishReview(s,agreed);
-      else {p.stage=p.revised?'dispute':'learn';p.objections=votes.filter(v=>v.choice==='disagree').map(v=>v.objection);}
+      else {p.stage='dispute';p.objections=votes.filter(v=>v.choice==='disagree').map(v=>v.objection);}
     }return;
   }
   p.votes[who]=selected;
@@ -174,7 +177,7 @@ export function act(s,who,a) {
   if (voters.every(i=>Object.hasOwn(p.votes,i))) finishReview(s,p.links.filter(l=>voters.every(i=>p.votes[i].includes(l.pos))));
 }
 export function view(s,me) {
-  const {deck,discard,players,...shared}=s;
+  const {deck,discard,players,hints,...shared}=s;
   if(s.pending&&s.options.fair)shared.pending={...s.pending,votes:Object.fromEntries(Object.keys(s.pending.votes).map(i=>[i,true]))};
-  return {...shared,mission:s.options.missions?players[me].mission:null,missionDone:!!players[me].missionDone,rescues:players[me].rescue??0,me,deckCount:deck.length,discardCount:discard.length,hand:players[me].hand,players:players.map(p=>({name:p.name,score:p.score,count:p.hand.length}))};
+  return {...shared,hint:hints?.[me],hintsLeft:Math.max(0,(s.options.hintLimit??3)-(players[me].hintsUsed??0)),mission:s.options.missions?players[me].mission:null,missionDone:!!players[me].missionDone,rescues:players[me].rescue??0,me,deckCount:deck.length,discardCount:discard.length,hand:players[me].hand,players:players.map(p=>({name:p.name,score:p.score,count:p.hand.length}))};
 }
