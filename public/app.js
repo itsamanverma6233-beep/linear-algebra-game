@@ -50,7 +50,7 @@ function home() {
   $('#entry').onsubmit=e=>{e.preventDefault();enter();};
 }
 function library() {
-  app.innerHTML='<section class="panel lib"><h1>Card library</h1><p class="subtext">Browse the 193 cards by module or concept.</p><div class="filters"><label>Module<select id="moduleSelect"><option value="-1">All modules</option>'+MODULES.map((m,i)=>'<option value="'+i+'" '+(lib===i?'selected':'')+'>'+m+'</option>').join('')+'</select></label><label>Search<input id="search" type="search" value="'+esc(search)+'" placeholder="Find a card"></label></div><div id="results"></div></section>';
+  app.innerHTML='<section class="panel lib"><h1>Card library</h1><p class="subtext">Browse the 193 cards by module or concept.</p><div class="actions"><a class="primary" href="./LinearAlgebraGame.pdf" download="LinearAlgebraGame.pdf">Download printable cards &amp; rules (PDF)</a></div><p class="hint">Print pages 8–17 for the cards at actual size. The complete PDF includes the rules, score tracker and blank cards. Cut along the printed guides.</p><div class="filters"><label>Module<select id="moduleSelect"><option value="-1">All modules</option>'+MODULES.map((m,i)=>'<option value="'+i+'" '+(lib===i?'selected':'')+'>'+m+'</option>').join('')+'</select></label><label>Search<input id="search" type="search" value="'+esc(search)+'" placeholder="Find a card"></label></div><div id="results"></div></section>';
   $('#moduleSelect').onchange=e=>{lib=+e.target.value;showCards();};$('#search').oninput=e=>{search=e.target.value;showCards();};showCards();
 }
 function showCards() {

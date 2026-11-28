@@ -1,4 +1,4 @@
-import {judge} from './referee.js';
+import {judge,validateReview,assessExplanation,reviewEvidence} from './referee.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRoom,joinRoom,act,view} from './game.js';
@@ -108,7 +108,7 @@ test('private split vote, clarification, Groq referee and deferred scoring',asyn
  await assert.rejects(judge(s,0,'test',async()=>new Response(null,{status:429})),/usage limit/);
  s.pending.ruling=await judge(s,0,'test',async(url,init)=>{
    assert.equal(new URL(url).hostname,'api.groq.com');assert.ok(!init.body.includes('Player 1'));
-   return Response.json({choices:[{message:{content:JSON.stringify({verdict:'unresolved',reason:'Check the hypothesis using the definition.'})}}]});
+   return Response.json({choices:[{message:{content:JSON.stringify({reason:'Check the hypothesis using the definition.',connections:s.pending.links.map((l,index)=>({index,status:'uncertain',reason:'Check the hypothesis.'})),objections:s.pending.objections.map((o,index)=>({index,status:'uncertain',reason:'Check dimensions.'}))})}}]});
  });
  act(s,0,{type:'defer'});const appeal=s.appeals[0];
  assert.ok(appeal.ruling);act(s,0,{type:'settle',accept:true,text:'Instructor confirmed the square-matrix hypothesis.'});
@@ -120,11 +120,11 @@ test('solo learner gets coaching, revises, reviews the opponent and finishes a m
  const s=createRoom('SOLOAA','Learner','human');startSolo(s);
  assert.equal(s.players.length,2);assert.equal(view(s,0).hand.length,6);
  assert.throws(()=>joinRoom(s,'Visitor','new'));
- const tutor=async()=>({correct:true,text:'For example, the columns form a spanning set for the column space.'});
+ const tutor=async(messages)=>{const e=JSON.parse(messages[1].content);return e.requiredConnections?{reason:'Supported by the submitted explanation.',connections:e.requiredConnections.map(({index})=>({index,status:'supported',quote:e.submittedExplanation,reason:'The submitted argument supports this link.'})),objections:[]}:{correct:true,text:'For example, the columns form a spanning set for the column space.'};};
  await soloStep(s,{type:'chat',text:'What is a spanning set?'},'test',tutor);
  assert.equal(s.chat.at(-1).who,1);
  play(s);
- await soloStep(s,{type:'soloNext'},'test',async()=>({correct:false,text:'Check the dimensions.'}));
+ await soloStep(s,{type:'soloNext'},'test',async(messages)=>({reason:'Check the dimensions.',connections:JSON.parse(messages[1].content).requiredConnections.map(({index})=>({index,status:'false',reason:'The dimensions do not match.'})),objections:[]}));
  assert.equal(s.pending.stage,'learn');
  await soloStep(s,{type:'revise',text:'The dimensions agree.'},'test',tutor);
  await soloStep(s,{type:'soloNext'},'test',tutor);
@@ -147,4 +147,28 @@ test('difficulty pools, hint limits, private hints and failed hints',async()=>{
    assert.equal(s.players[0].score,-limit);assert.equal(view(s,1).hint,undefined);
    await assert.rejects(giveHint(s,0,'test',async()=>({index:0,text:'extra'})),/all your hints/);
  }
+});
+
+test('referee requires complete evidence and evaluates objections before approval',()=>{
+ const evidence={submittedExplanation:'A matrix maps a vector to a vector.',supportingExplanation:'',requiredConnections:[{index:0,concept:'Vector'},{index:1,concept:'Linear map'}],objections:['The dimensions do not agree.']};
+ const response={reason:'Checked the literal claim.',connections:[0,1].map(index=>({index,status:'supported',quote:evidence.submittedExplanation,reason:'Justification supplied.'})),objections:[{index:0,status:'invalid',reason:'The example has matching dimensions.'}]};
+ assert.equal(validateReview(response,evidence).verdict,'verified');
+ assert.throws(()=>validateReview({...response,connections:response.connections.slice(0,1)},evidence),/every connection/);
+ assert.throws(()=>validateReview({...response,objections:[]},evidence),/every objection/);
+ assert.equal(validateReview({...response,connections:response.connections.map(c=>({...c,quote:'Invented argument'}))},evidence).verdict,'unresolved');
+ assert.equal(validateReview({...response,objections:[{index:0,status:'valid',reason:'A counterexample disproves the claim.'}]},evidence).verdict,'incorrect');
+ for(const status of ['false','missing'])assert.equal(validateReview({...response,connections:[{...response.connections[0],status},response.connections[1]]},evidence).verdict,'incorrect');
+ assert.throws(()=>validateReview({...response,connections:[response.connections[0],response.connections[0]]},evidence),/incomplete/);
+});
+test('referee audits approvals, preserves literal evidence, and leaves conflicts unresolved',async()=>{
+ const pending={id:0,links:[{id:1}],explanation:'A column vector is a matrix with one column.',objections:['I disagree.']};
+ const response={reason:'Evidence checked.',connections:[{index:0,status:'supported',quote:pending.explanation,reason:'The explanation supplies the connection.'}],objections:[{index:0,status:'invalid',reason:'No mathematical defect was identified.'}]};
+ let calls=0;
+ const ask=async(messages)=>{calls++;assert.deepEqual(JSON.parse(messages[1].content),reviewEvidence(pending));return response;};
+ assert.equal((await assessExplanation(pending,'test',ask)).verdict,'verified');assert.equal(calls,2);
+ calls=0;
+ const conflict=await assessExplanation(pending,'test',async()=>{calls++;return calls===1?response:{...response,connections:[{...response.connections[0],status:'uncertain'}]};});
+ assert.equal(conflict.verdict,'unresolved');assert.equal(calls,2);
+ calls=0;
+ assert.equal((await assessExplanation(pending,'test',async()=>{calls++;return {...response,connections:[{...response.connections[0],status:'false'}]};})).verdict,'incorrect');assert.equal(calls,1);
 });

@@ -11,7 +11,7 @@ await mkdir(local,{recursive:true});
 const sqlite=new DatabaseSync(fileURLToPath(new URL('rooms.db',local)));
 sqlite.exec((await readFile(new URL('./drizzle/0000_game_rooms.sql',import.meta.url),'utf8')).replace('CREATE TABLE','CREATE TABLE IF NOT EXISTS'));
 const db={prepare(sql){const stmt=sqlite.prepare(sql);return {bind(...args){return {first:()=>stmt.get(...args),run:()=>({meta:stmt.run(...args)})};}};}};
-const mime={html:'text/html; charset=utf-8',js:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8',webp:'image/webp',png:'image/png',svg:'image/svg+xml'};
+const mime={pdf:'application/pdf',html:'text/html; charset=utf-8',js:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8',webp:'image/webp',png:'image/png',svg:'image/svg+xml'};
 const port=Number(process.env.PORT||4173);
 http.createServer(async(req,res)=>{
   try {

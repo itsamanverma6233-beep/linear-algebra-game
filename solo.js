@@ -1,7 +1,7 @@
 import {act,joinRoom,finishReview,requireThat} from './game.js';
 import {DECK} from './public/deck.js';
 import {available,connected,points} from './public/rules.js';
-import {tutorJson} from './referee.js';
+import {tutorJson,assessExplanation} from './referee.js';
 import {lessons} from './public/learn.js';
 
 export function startSolo(s,difficulty='beginner'){
@@ -43,12 +43,12 @@ export async function soloStep(s,a,secret,ask=tutorJson){
   if(s.phase==='review'&&s.turn===0){
     const p=s.pending;
     try{
-      const answer=await teach('Review all connections. Include a boolean correct. If false, identify the missing step and give a hint. If true, explain why.',{card:DECK[p.id].name,connections:p.links.map(l=>DECK[l.id].name),claim:p.explanation});
-      requireThat(typeof answer.correct==='boolean','Retry the tutor review.');
+      const ruling=await assessExplanation(p,secret,ask);
+      const answer={correct:ruling.verdict==='verified',text:ruling.reason};
       s.feedback=answer.text;
       s.log.push('Tutor feedback · '+answer.text);
       if(answer.correct)finishReview(s,p.links);
-      else if(p.revised)finishReview(s,[]);
+      else if(p.revised&&ruling.verdict==='incorrect')finishReview(s,[]);
       else {p.stage='learn';s.log.push('Revise your explanation · '+answer.text);}
     }catch{p.stage='learn';s.feedback='The AI is unavailable. Use the module hint, retry your explanation, or withdraw the card.';}
     return;
