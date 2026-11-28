@@ -1,0 +1,222 @@
+import {DECK} from './deck.js';
+import {MODULES,connected,points,available,key} from './rules.js';
+import {drawHero} from './art.js';
+
+const $=s=>document.querySelector(s);
+const app=$('#app'),dialog=$('#dialog');
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const paths={
+  book:'M3 5c4-1 6 0 9 2 3-2 5-3 9-2v14c-4-1-6 0-9 2-3-2-5-3-9-2z M12 7v14',
+  cards:'M7 5h11a2 2 0 0 1 2 2v13H7z M4 16 2 4l11-2',players:'M16 20v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2 M14 4a4 4 0 0 1 0 8 M20 20v-2a4 4 0 0 0-3-4 M13 8a3 3 0 1 1-6 0 3 3 0 0 1 6 0',
+  grid:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',plus:'M12 5v14 M5 12h14',join:'M4 12h12 M11 7l5 5-5 5 M16 4h5v16h-5',person:'M15.5 8a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0 M5 20v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2',link:'M10 14l4-4 M9 8l2-2a4 4 0 0 1 6 6l-2 2 M15 16l-2 2a4 4 0 0 1-6-6l2-2', layers:'M2 8l10-5 10 5-10 5z M3 12l9 5 9-5 M3 16l9 5 9-5', close:'M6 6l12 12 M18 6 6 18',enter:'M5 8v4a3 3 0 0 0 3 3h10 M14 11l4 4-4 4',check:'M4 12l5 5L20 6',info:'M12 10v7 M12 6v1',globe:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0 M3 12h18 M12 3c5 5 5 13 0 18-5-5-5-13 0-18'};
+const icon=(id,size=18)=>'<svg aria-hidden="true" width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[id]+'"/></svg>';
+const color=['#a7d7c9','#edce85','#c6aed9','#edac9e','#9dc6ac','#96c9e5','#e9afc6','#e6b690'];
+const symbols=['v','≡','↦','A','ℝ','λ','⊥','Aᵀ'];
+const count=i=>DECK.filter(c=>c.module===i).length;
+const btn=(action,label,cls='secondary',extra='')=>'<button class="'+cls+'" data-action="'+action+'" '+extra+'>'+label+'</button>';
+const dot=i=>'<span class="modicon" style="--c:'+color[i]+'">'+symbols[i]+'</span>';
+const cardImg=(id)=>'<img draggable="false" src="./cards/'+id+'.webp" alt="'+esc(DECK[id].name+', '+DECK[id].points+' points, '+DECK[id].code)+'">';
+const args=new URLSearchParams(location.search);
+let code=(args.get('room')||'').toUpperCase().slice(0,6),token='',state=null,revision=0,mode=code?'join':'create',page='play',busy=false,polling=false,lib=-1,search='',lastNotice;
+let name='',selected=null,cell=null,exchanging=false,exchanges=new Set(),explanation='',chosenLinks=null,reviewLinks=null,chat='',opts=null,reviewDraft='',responseType='',lastUpdate='',boardPosition=null;
+function getSaved(k) {try{return localStorage.getItem('vt:'+k)||'';}catch{return '';}}
+function save(k,v) {try{localStorage.setItem('vt:'+k,v);}catch{}}
+name=getSaved('name');
+const rng=n=>Array.from(crypto.getRandomValues(new Uint8Array(n)));
+const makeToken=()=>rng(24).map(n=>n.toString(16).padStart(2,'0')).join('');
+function notify(text) {$('#notice').textContent=text;$('#notice').classList.add('visible');clearTimeout(lastNotice);lastNotice=setTimeout(()=>$('#notice').classList.remove('visible'),4700);}
+function modal(title,html) {
+  $('#dialogBody').innerHTML='<div class="modalhead"><h2>'+esc(title)+'</h2>'+btn('close',icon('close'),'iconbtn','aria-label="Close"')+'</div>'+html;
+  if(!dialog.open)dialog.showModal();
+}
+function guide() {
+  modal('How to play',`<div class="prose"><h3>Set up the table</h3><p>Invite 2–6 players. The host chooses modules, a target of 30 or 50 points, and who goes first. Traditionally, the player who last touched a linear algebra book starts, or the youngest starts. Each player gets six private cards. One card starts the grid.</p><h3>Play and explain</h3><p>Choose a card and an empty space touching a card horizontally or vertically. Explain its connection to every card along the unbroken row and column through that space. Other players can ask questions in the table discussion.</p><h3>Review and score</h3><p>In Strict mode, everyone else must accept the whole explanation. Add the values of the placed card and each connected card once. On each touching side of the new card, filled pips add one each and hollow pips subtract one each. An accepted card stays on the board and you draw a replacement if available. A declined card returns to your hand and your turn ends.</p><h3>Pass or exchange</h3><p>Pass with zero or more cards selected. Draw as many replacements as you discarded. This edition reshuffles discards when the draw pile runs out.</p><h3>Finish the round</h3><p>When anyone reaches the target, everyone finishes that round. Highest score wins. Tied leaders are ranked by who first reached the target. If all hands run out first, the highest score wins.</p><h3>Variants and optional rules</h3><p><b>Adjacent</b> reviews immediate neighbors individually. <b>Flexible</b> lets the player choose which neighbors to explain. Both score the new card and unanimously accepted connections when at least one connection succeeds.</p><p><b>Supporter</b> lets another player add to the explanation and earn 2 points if it succeeds. <b>Challenger</b> lets one player per round offer an alternative for the points. The other players judge it. If declined, they return to the original explanation. For team play, share a seat and use a team name.</p></div>`);
+}
+function credits() {
+  modal('Credits & license','<div class="prose"><p>The <i>Linear Algebra Card Game</i> was designed by Martijn Boussé, Monica Salvioli, Philippe Dreesen, Max Sondag, Marieke Musegaas and Ralf Peeters at Maastricht University. Original graphic design and artwork by Henrique Athayde.</p><p>Vector Table adapts the 2026 print game for online play. The original cards, rules and this adaptation are shared under <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener">CC BY-NC-SA 4.0</a>.</p><p><a href="https://www.linearalgebragame.eu/" target="_blank" rel="noopener">Original game website</a></p></div>');
+}
+$('#rules').innerHTML=icon('book')+' Rulebook';$('#rules').onclick=guide;$('#credits').onclick=credits;
+$('#playnav').onclick=()=>{page='play';render();};$('#decknav').onclick=()=>{page='library';lib=-1;search='';render();};
+function moduleList() {
+  return MODULES.map((m,i)=>'<button class="module" data-action="module" data-i="'+i+'">'+dot(i)+'<span>'+m+'</span><small>'+count(i)+'</small></button>').join('');
+}
+function home() {
+  app.innerHTML=`<section class="hero"><div class="heroGrid"></div><div class="herocopy"><span class="heroTag">${icon('globe',14)} Online multiplayer</span><h1>Linear Algebra<br><em>Card Game</em><span class="period">.</span></h1><p>Build a grid of concepts. Explain the connections.<br class="wide"> Earn points together at the table.</p><div class="heroStats"><span>${icon('players',17)} 2–6 players</span><i></i><span>${icon('cards',17)} 193 cards</span><i></i><span>${icon('grid',16)} 8 modules</span></div></div><canvas id="art" aria-label="Illustrated Vector, Basis and Matrix playing cards" role="img"></canvas></section>
+  <div class="homegrid"><section class="panel lobbyform"><div class="sectionheading"><span class="sectionicon">${icon('players',23)}</span><h2>Game lobby</h2></div><div class="tabs" aria-label="Room action">${btn('createTab',icon('plus',16)+' Create a room',mode==='create'?'selected':'','aria-pressed="'+(mode==='create')+'"')}${btn('joinTab',icon('join',16)+' Join a room',mode==='join'?'selected':'','aria-pressed="'+(mode==='join')+'"')}</div>
+  <form id="entry"><label>Your name<div class="fieldwrap">${icon('person')}<input id="name" autocomplete="nickname" placeholder="Enter your name" maxlength="24" required value="${esc(name)}"></div></label>${mode==='join'?'<label>Room code<input id="roomCode" autocapitalize="characters" maxlength="6" placeholder="Six-character code" required value="'+esc(code)+'"></label>':''}<button class="primary full">${icon(mode==='create'?'plus':'join',17)} ${mode==='create'?'Create room':'Join room'}</button><p class="hint">${mode==='create'?'Share a room code to invite your players.':'Get the room code from your host.'}</p></form></section>
+  <section class="panel deckpanel"><div class="sectionheading"><span class="sectionicon peach">${icon('layers',23)}</span><h2>Explore the deck</h2></div><p class="subtext">Eight modules, from vectors to diagonalization.</p><div class="modulelist">${moduleList()}</div></section></div>`;
+  drawHero($('#art'));
+  $('#entry').onsubmit=e=>{e.preventDefault();enter();};
+}
+function library() {
+  app.innerHTML='<section class="panel lib"><h1>Card library</h1><p class="subtext">Browse the 193 cards by module or concept.</p><div class="filters"><label>Module<select id="moduleSelect"><option value="-1">All modules</option>'+MODULES.map((m,i)=>'<option value="'+i+'" '+(lib===i?'selected':'')+'>'+m+'</option>').join('')+'</select></label><label>Search<input id="search" type="search" value="'+esc(search)+'" placeholder="Find a card"></label></div><div id="results"></div></section>';
+  $('#moduleSelect').onchange=e=>{lib=+e.target.value;showCards();};$('#search').oninput=e=>{search=e.target.value;showCards();};showCards();
+}
+function showCards() {
+  const filtered=DECK.map((c,id)=>({c,id})).filter(({c})=>(lib<0||c.module===lib)&&(c.name+' '+c.code).toLowerCase().includes(search.toLowerCase()));
+  $('#results').innerHTML='<p class="hint">'+filtered.length+' cards</p><div class="collection">'+filtered.map(({id})=>btn('inspect',cardImg(id),'printcard','data-id="'+id+'"')).join('')+'</div>';
+}
+function inspect(id) {
+  const c=DECK[id];modal(c.name,'<div class="inspect">'+cardImg(id)+'<p>'+esc(c.code)+' · '+MODULES[c.module]+' · '+c.points+' base point'+(c.points===1?'':'s')+'</p><p>Edge bonuses (top, right, bottom, left)<br><b>'+c.pips.map(v=>v>0?'+'+v:String(v)).join(' / ')+'</b></p></div>');
+}
+function roomTop(title) {
+  return '<div class="roomhead"><div><span class="smallcap">Room '+esc(state.code)+'</span><h1>'+esc(title)+'</h1></div>'+btn('invite',icon('link')+' Invite players')+'</div>';
+}
+function seats() {
+  return '<div class="seats">'+state.players.map((p,i)=>'<div class="seat '+(state.phase!=='lobby'&&state.turn===i?'current':'')+'"><span class="avatar" style="--c:'+color[i]+'">'+esc(p.name.slice(0,1).toUpperCase())+'</span><span><strong>'+esc(p.name)+'</strong><small>'+(i===state.me?'You':'Player '+(i+1))+(i===0?' · Host':'')+'</small></span><b>'+(state.phase==='lobby'?'':p.score+' pts')+'</b></div>').join('')+'</div>';
+}
+function lobby() {
+  const host=state.me===0;opts??=structuredClone(state.options);
+  const n=state.players.length, deck=DECK.filter(c=>opts.modules.includes(c.module)).length;
+  app.innerHTML=roomTop('Waiting room')+'<div class="gamecolumns"><section class="panel"><div class="sectionheading"><span class="sectionicon">'+icon('players')+'</span><h2>Players</h2><span class="badge">'+n+' / 6</span></div>'+seats()+'<div class="roomcode"><small>ROOM CODE</small><strong>'+esc(state.code)+'</strong>'+btn('invite','Copy invite link')+'</div></section><section class="panel"><h2>Table settings</h2>'+
+  (host?`<div class="settings"><div class="filters"><label>Point target<select id="target"><option value="30">30 · Standard</option><option value="50">50 · Long game</option></select></label><label>Connections<select id="gameMode">${['strict','adjacent','flexible'].map(m=>'<option value="'+m+'">'+m[0].toUpperCase()+m.slice(1)+'</option>').join('')}</select></label></div><label>Starting player<select id="first">${state.players.map((p,i)=>'<option value="'+i+'">'+esc(p.name)+'</option>').join('')}</select></label><fieldset><legend>Deck modules</legend><div class="checkgrid">${MODULES.map((m,i)=>'<label><input type="checkbox" data-module="'+i+'" '+(opts.modules.includes(i)?'checked':'')+'>'+esc(m)+'</label>').join('')}</div></fieldset><fieldset><legend>Optional rules</legend><div class="checkgrid"><label><input type="checkbox" id="support" ${opts.support?'checked':''}>Supporter</label><label><input type="checkbox" id="challenge" ${opts.challenge?'checked':''}>Challenger</label></div></fieldset>${btn('start','Deal the cards','primary full',n<2||deck<n*6+1?'disabled':'')}<p class="hint">${n<2?'Waiting for another player to join.':deck<n*6+1?'Add modules for a deck of at least '+(6*n+1)+' cards.':deck+' cards selected · Six cards per player'}</p></div>`:'<p class="subtext">The host will choose the modules and deal the cards when everyone is ready.</p>')+'</section></div>';
+  if(host){$('#target').value=opts.target;$('#gameMode').value=opts.mode;$('#first').value=opts.first;}
+}
+function hand() {
+  const active=state.phase==='play'&&state.turn===state.me;
+  return '<section class="panel"><div class="sectionheading"><h2>Your hand</h2><span class="badge">'+state.hand.length+' cards</span></div><p class="subtext">'+(exchanging?'Select any cards to exchange, or pass with none selected.':active?'Choose a card, then choose a space on the board.':'Only you can see these cards.')+'</p><div class="hand">'+state.hand.map(id=>btn(active?'select':'inspect',cardImg(id),'printcard '+((exchanging?exchanges.has(id):selected===id)?'picked':''),'data-id="'+id+'" aria-pressed="'+(exchanging?exchanges.has(id):selected===id)+'"')).join('')+'</div>'+
+  (active?(exchanging?'<div class="actions">'+btn('cancelPass','Cancel')+btn('pass',exchanges.size?'Exchange '+exchanges.size+' and pass':'Pass without exchanging','primary')+'</div>':btn('exchange','Pass or exchange cards','textbtn')):'')+'</section>';
+}
+function drawBoard() {
+  const b=state.board,p=state.pending,empty=available(b),all=[...Object.keys(b),...empty];
+  const positions=all.map(k=>k.split(',').map(Number)),xs=positions.map(c=>c[0]),ys=positions.map(c=>c[1]);
+  const xmin=Math.min(...xs),xmax=Math.max(...xs),ymin=Math.min(...ys),ymax=Math.max(...ys);
+  const boardCells=all.map(pos=>{
+    const [x,y]=pos.split(',').map(Number),placement=key(p?.x,p?.y)===pos;
+    const id=placement?p.id:b[pos],style='style="grid-column:'+(x-xmin+1)+';grid-row:'+(y-ymin+1)+'"';
+    if(id!==undefined)return btn('inspect',cardImg(id),'boardcard '+(placement?'pending':''),'data-id="'+id+'" '+style);
+    return btn('cell','+','space '+(cell===pos?'target':''),'aria-label="Place at column '+x+', row '+y+'" data-pos="'+pos+'" '+style+(state.phase!=='play'||state.turn!==state.me||selected===null||exchanging?' disabled':''));
+  }).join('');
+  return '<section class="boardpanel"><div class="boardtop"><h2>Playing grid</h2><span>'+Object.keys(b).length+' on board · '+state.deckCount+' in draw pile</span></div><div class="boardscroll" id="boardscroll"><div class="board" style="--cols:'+(xmax-xmin+1)+';--rows:'+(ymax-ymin+1)+'">'+boardCells+'</div></div></section>';
+}
+function placement() {
+  if(!cell||selected===null||exchanging||state.phase!=='play'||state.turn!==state.me)return '';
+  const [x,y]=cell.split(',').map(Number),links=connected(state.board,x,y,state.options.mode);
+  chosenLinks??=links.map(l=>l.pos);
+  return '<section class="panel"><h2>Explain your connection</h2><p class="subtext"><b>'+esc(DECK[selected].name)+'</b> connects to</p>'+linkList(links,state.options.mode==='flexible'?'chosen':'',chosenLinks)+'<label>Your explanation<textarea id="explain" maxlength="1200" placeholder="These concepts connect because…">'+esc(explanation)+'</textarea></label><div class="actions">'+btn('play','Submit for review','primary')+'<span class="hint">'+points(selected,links.filter(l=>chosenLinks.includes(l.pos)))+' possible points</span></div></section>';
+}
+function linkList(links,which,chosen) {
+  return '<div class="links">'+links.map(l=>which?'<label><input type="checkbox" data-links="'+which+'" value="'+l.pos+'" '+(chosen.includes(l.pos)?'checked':'')+'>'+esc(DECK[l.id].name)+'</label>':'<span>'+esc(DECK[l.id].name)+'</span>').join('')+'</div>';
+}
+function review() {
+  const p=state.pending,presenter=p.challenge?.by??state.turn,canVote=state.me!==presenter;
+  const voted=Object.hasOwn(p.votes,state.me);
+  reviewLinks??=p.links.map(l=>l.pos);
+  const extras=p.challenge||p.support;
+  return '<section class="panel"><div class="sectionheading"><h2>Review the connection</h2><span class="badge">'+points(p.id,p.links)+' possible pts</span></div><p><b>'+esc(state.players[state.turn].name)+'</b> played <b>'+esc(DECK[p.id].name)+'</b>.</p><blockquote>'+esc(p.explanation)+'</blockquote>'+(extras?'<p><b>'+esc(state.players[extras.by].name)+'</b> '+(p.challenge?'challenges':'supports')+' this explanation.</p><blockquote>'+esc(extras.text)+'</blockquote>':'')+
+  linkList(p.links,canVote&&state.options.mode!=='strict'?'review':'',reviewLinks)+
+  (canVote?'<div class="actions">'+btn('approve',state.options.mode==='strict'?'Accept explanation':'Accept selected connections','primary')+btn('reject','Decline')+'</div>':'')+
+  '<p class="hint">'+(voted?'Your vote is recorded. ':'')+Object.keys(p.votes).length+' of '+(state.players.length-1)+' reviews received.</p>'+
+  (state.me!==state.turn&&!extras?'<div class="actions">'+(state.options.support?btn('support','Support explanation','textbtn'):'')+(state.options.challenge&&!state.challengeUsed?btn('challenge','Challenge explanation','textbtn'):'')+'</div>':'')+
+  (responseType?'<label>Your '+responseType+' explanation<textarea id="response" maxlength="1200">'+esc(reviewDraft)+'</textarea></label><div class="actions">'+btn('submitResponse','Submit '+responseType,'primary')+btn('cancelResponse','Cancel')+'</div>':'')+'</section>';
+}
+function game() {
+  const over=state.phase==='over',turn=state.players[state.turn];
+  app.innerHTML=roomTop(over?'Final scores':'Round '+state.round)+'<div class="gamecolumns inplay"><div class="flow">'+(over?'<section class="winner"><span class="smallcap">Game complete</span><h2>'+esc(state.winners.map(i=>state.players[i].name).join(' & '))+(state.winners.length===1?' wins!':' share the win!')+'</h2>'+btn('new','Create another room')+'</section>':'<div class="turnbar"><b>'+esc(state.phase==='review'?'Table review':state.me===state.turn?'Your turn':turn.name+'’s turn')+'</b><span>'+state.options.mode+' · '+state.options.target+' pts'+(state.finishing?' · Final round':'')+'</span></div>')+drawBoard()+(over?'':state.phase==='review'?review()+hand():hand()+placement())+'</div><aside class="flow"><section class="panel"><h2>Scoreboard</h2>'+seats()+'</section><section class="panel"><h2>Table discussion</h2><div class="messages">'+(state.chat.length?state.chat.map(m=>'<p><b>'+esc(state.players[m.who].name)+'</b> '+esc(m.text)+'</p>').join(''):'<p class="hint">Ask a question or discuss a connection.</p>')+'</div><form id="chatForm"><input aria-label="Table message" id="chat" maxlength="500" placeholder="Message the table" value="'+esc(chat)+'"><button class="secondary">Send</button></form></section>'+(state.log.length?'<section class="panel"><h2>Move history</h2><div class="messages">'+state.log.slice().reverse().map(m=>'<p>'+esc(m)+'</p>').join('')+'</div></section>':'')+'</aside></div>';
+  if($('#chatForm'))$('#chatForm').onsubmit=async e=>{e.preventDefault();if(!chat.trim())return;if(await move({type:'chat',text:chat})){chat='';render();}};
+  const sc=$('#boardscroll');if(sc){sc.scrollLeft=boardPosition?.[0]??(sc.scrollWidth-sc.clientWidth)/2;sc.scrollTop=boardPosition?.[1]??(sc.scrollHeight-sc.clientHeight)/2;sc.onscroll=()=>{boardPosition=[sc.scrollLeft,sc.scrollTop];};}
+  const msgs=$('.messages');if(msgs)msgs.scrollTop=msgs.scrollHeight;
+}
+function render() {
+  const prev=document.activeElement,focusId=prev?.id;
+  let start,end;try{start=prev.selectionStart;end=prev.selectionEnd;}catch{}
+  $('#playnav').classList.toggle('on',page==='play');$('#decknav').classList.toggle('on',page==='library');
+  if(page==='library')library();else if(!state)home();else if(state.phase==='lobby')lobby();else game();
+  if(focusId&&app.contains(document.getElementById(focusId))){const el=document.getElementById(focusId);el.focus({preventScroll:true});if(start!=null)try{el.setSelectionRange(start,end);}catch{}}
+}
+function apply(data) {
+  if(data.revision<revision)return;
+  const next=data.state,stamp=[next.phase,next.round,next.turn,next.pending?.id,next.pending?.challenge?.by,next.pending?.support?.by].join('/');
+  if(stamp!==lastUpdate){selected=null;cell=null;explanation='';exchanging=false;exchanges.clear();chosenLinks=null;reviewLinks=null;responseType='';reviewDraft='';lastUpdate=stamp;}
+  state=next;revision=data.revision;render();
+}
+async function request(action,params='') {
+  const res=await fetch('./api/'+code+params,{method:action?'POST':'GET',headers:{Authorization:'Bearer '+token,...(action?{'Content-Type':'application/json'}:{})},body:action?JSON.stringify(action):undefined,cache:'no-store'});
+  if(res.status===204)return null;
+  let data;try{data=await res.json();}catch{throw new Error('The game server did not respond. Reconnect and try again.');}
+  if(!res.ok){const err=new Error(data.error||'Please try again.');err.status=res.status;throw err;}
+  return data;
+}
+async function enter() {
+  if(busy)return;busy=true;
+  try {
+    name=$('#name').value.trim();if(!name)throw new Error('Enter your name.');
+    code=mode==='join'?$('#roomCode').value.trim().toUpperCase():rng(6).map(n=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[n%32]).join('');
+    if(!/^[A-Z2-9]{6}$/.test(code))throw new Error('Enter a six-character room code.');
+    token=getSaved('room-'+code)||makeToken();save('room-'+code,token);
+    const data=await request({type:mode==='join'?'join':'create',name});
+    save('name',name);history.pushState({},'','?room='+code);apply(data);
+  }catch(e){notify(e.message);}finally{busy=false;}
+}
+async function move(action) {
+  if(busy)return false;busy=true;
+  try{const data=await request({...action,revision});apply(data);return true;}
+  catch(e){notify(e.message);if(e.status===409)await refresh(true);return false;}finally{busy=false;}
+}
+let offline=false;
+async function refresh(force=false) {
+  if(!code||!token||(!force&&!state)||polling||(!force&&busy))return;
+  polling=true;
+  try{const data=await request(null,'?since='+revision);if(data)apply(data);if(offline){offline=false;notify('Reconnected to the table.');}}
+  catch(e){if([403,404].includes(e.status)){state=null;token='';revision=0;mode='join';render();notify(e.message);}else if(!offline){if(!state)render();notify('Connection interrupted. Reconnecting to the table…');offline=true;}}
+  finally{polling=false;}
+}
+document.addEventListener('input',e=>{
+  const t=e.target;
+  if(t.id==='name')name=t.value;
+  if(t.id==='roomCode')code=t.value.toUpperCase();
+  if(t.id==='explain')explanation=t.value;
+  if(t.id==='response')reviewDraft=t.value;
+  if(t.id==='chat')chat=t.value;
+});
+document.addEventListener('change',e=>{
+  const t=e.target;
+  if(t.matches('[data-module]')){const m=+t.dataset.module;opts.modules=t.checked?[...opts.modules,m]:opts.modules.filter(i=>i!==m);render();}
+  if(t.id==='target')opts.target=+t.value;
+  if(t.id==='first')opts.first=+t.value;
+  if(t.id==='gameMode')opts.mode=t.value;
+  if(['support','challenge'].includes(t.id))opts[t.id]=t.checked;
+  if(t.dataset.links){const arr=t.dataset.links==='chosen'?chosenLinks:reviewLinks;const next=t.checked?[...arr,t.value]:arr.filter(k=>k!==t.value);if(t.dataset.links==='chosen')chosenLinks=next;else reviewLinks=next;render();}
+});
+async function invite() {
+  let base=location.origin;
+  if(['localhost','127.0.0.1'].includes(location.hostname))try{const r=await fetch('./connection.json');if(r.ok)base=(await r.json()).origin||base;}catch{}
+  const url=base+location.pathname+'?room='+code;
+  try{await navigator.clipboard.writeText(url);notify('Invite link copied. Room '+code+'.');}
+  catch{modal('Invite players','<p>Share this link or ask players to enter room code <b>'+esc(code)+'</b>.</p><input id="inviteURL" aria-label="Invite URL" readonly value="'+esc(url)+'">');$('#inviteURL').select();}
+}
+document.addEventListener('click',async e=>{
+  const b=e.target.closest('[data-action]');if(!b)return;
+  const action=b.dataset.action,id=Number(b.dataset.id);
+  switch(action) {
+    case 'close':dialog.close();return;
+    case 'createTab':mode='create';render();return;
+    case 'joinTab':mode='join';render();return;
+    case 'module':lib=+b.dataset.i;search='';page='library';render();return;
+    case 'inspect':inspect(id);return;
+    case 'invite':await invite();return;
+    case 'start':await move({type:'start',options:opts});return;
+    case 'select':
+      if(exchanging){if(exchanges.has(id))exchanges.delete(id);else exchanges.add(id);}
+      else{selected=selected===id?null:id;chosenLinks=null;}render();return;
+    case 'cell':cell=b.dataset.pos;chosenLinks=null;render();$('#explain')?.focus();return;
+    case 'exchange':exchanging=true;cell=null;selected=null;render();return;
+    case 'cancelPass':exchanging=false;exchanges.clear();render();return;
+    case 'pass':await move({type:'pass',ids:[...exchanges]});return;
+    case 'play':{
+      const [x,y]=cell.split(',').map(Number);
+      if(!explanation.trim()){notify('Explain how the concepts connect.');$('#explain').focus();return;}
+      await move({type:'play',id:selected,x,y,links:chosenLinks,text:explanation});return;
+    }
+    case 'approve':case 'reject':await move({type:'vote',links:action==='approve'?reviewLinks:[]});return;
+    case 'support':case 'challenge':responseType=action;render();$('#response')?.focus();return;
+    case 'cancelResponse':responseType='';render();return;
+    case 'submitResponse':await move({type:responseType,text:reviewDraft});return;
+    case 'new':location.assign(location.pathname);return;
+  }
+});
+dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close();});
+window.addEventListener('popstate',()=>location.reload());
+render();if(code&&(token=getSaved('room-'+code)))refresh(true);
+setInterval(()=>{if(!document.hidden)refresh(!state&&!!code&&!!token&&offline);},1500);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&state)refresh();});

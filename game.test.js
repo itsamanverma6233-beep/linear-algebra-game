@@ -1,0 +1,93 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createRoom,joinRoom,act,view} from './game.js';
+import {DECK} from './public/deck.js';
+import {available,connected,points} from './public/rules.js';
+import {api} from './api.js';
+import {DatabaseSync} from 'node:sqlite';
+import {readFileSync} from 'node:fs';
+function room(n,options={}) {
+  const s=createRoom('ABCDEF','Player 1','t0');
+  for(let i=1;i<n;i++)joinRoom(s,'Player '+(i+1),'t'+i);
+  act(s,0,{type:'start',options:{...s.options,...options}});return s;
+}
+function play(s,pos=available(s.board)[0]){
+  const [x,y]=pos.split(',').map(Number);
+  act(s,s.turn,{type:'play',id:s.players[s.turn].hand[0],x,y,text:'A connection to the board',links:connected(s.board,x,y,'adjacent').map(c=>c.pos)});
+}
+function agree(s) {
+  const presenter=s.pending.challenge?.by??s.turn;
+  const links=s.pending.links.map(l=>l.pos);
+  s.players.forEach((_,i)=>{if(i!==presenter)act(s,i,{type:'vote',links});});
+}
+for(let n=2;n<=6;n++) test(n+' players from setup through final scoring',()=>{
+  const s=room(n,{first:n-1});
+  assert.equal(s.deck.length,193-6*n-1);
+  assert.ok(s.players.every(p=>p.hand.length===6&&p.score===0));
+  for(let t=0;s.phase!=='over'&&t<200;t++){
+    const who=s.turn;play(s);
+    const value=points(s.pending.id,s.pending.links),before=s.players[who].score;
+    agree(s);assert.equal(s.players[who].score,before+value);
+    const ids=[...s.deck,...s.discard,...Object.values(s.board),...s.players.flatMap(p=>p.hand)];
+    assert.equal(new Set(ids).size,193);assert.equal(ids.length,193);
+  }
+  assert.equal(s.phase,'over');assert.equal(s.turn,n-1);
+  assert.ok(s.players[s.winners[0]].score>=30);
+  assert.equal(s.players[s.winners[0]].score,Math.max(...s.players.map(p=>p.score)));
+});
+test('printed pips, gaps and crossings',()=>{
+  assert.deepEqual(DECK[0].pips,[2,-1,-1,-1]);
+  const links=connected({'0,-1':1,'0,-2':2,'1,0':3,'3,0':4,'0,1':5,'-1,0':6},0,0,'strict');
+  assert.equal(links.length,5);assert.equal(points(0,links),7);
+  assert.equal(connected({'0,-1':1,'0,-2':2,'-1,0':3},0,0,'adjacent').length,2);
+});
+test('rejection restores hand and pass exchanges selected cards',()=>{
+  const s=room(2),before=[...s.players[0].hand];
+  play(s);act(s,1,{type:'vote',links:[]});assert.deepEqual(s.players[0].hand,before);assert.equal(s.players[0].score,0);
+  const ids=s.players[1].hand.slice(0,3);act(s,1,{type:'pass',ids});assert.equal(s.players[1].hand.length,6);assert.deepEqual(s.discard,ids);assert.equal(s.turn,0);
+});
+test('supporter, challenger, failed challenge, and single challenge per round',()=>{
+  const s=room(2,{support:true,challenge:true});play(s);
+  act(s,1,{type:'support',text:'A supporting argument'});agree(s);assert.equal(s.players[1].score,2);
+  play(s);act(s,0,{type:'challenge',text:'An alternative'});const pointsBefore=s.players[1].score;agree(s);assert.equal(s.players[1].score,pointsBefore);
+  play(s);act(s,1,{type:'challenge',text:'Alternative'});act(s,0,{type:'vote',links:[]});assert.equal(s.pending.challenge,null);assert.equal(s.phase,'review');agree(s);play(s);
+  assert.throws(()=>act(s,0,{type:'challenge',text:'Another'}),/already challenged/);
+});
+test('tie is won by first tied player to reach the target',()=>{
+  const s=room(2);s.board={'0,0':0};s.players[0].hand=[1];s.players[1].hand=[1];
+  s.players[0].score=29;s.players[1].score=29;
+  play(s,'1,0');agree(s);play(s,'0,1');const target=s.players[0].score;
+  s.players[1].score=target-points(s.pending.id,s.pending.links);agree(s);
+  assert.equal(s.phase,'over');assert.deepEqual(s.winners,[0]);
+});
+test('partial and flexible approvals',()=>{
+  for(const mode of ['flexible','adjacent']){
+    const s=room(3,{mode});s.board={'1,0':0,'0,-1':2};s.players[0].hand=[4];
+    act(s,0,{type:'play',id:4,x:0,y:0,text:'Reason',links:['1,0']});
+    assert.equal(s.pending.links.length,mode==='adjacent'?2:1);
+    for(const i of [1,2])act(s,i,{type:'vote',links:['1,0']});
+    assert.equal(s.players[0].score,2+DECK[4].pips[1]);
+  }
+});
+test('small module limit, stock recycling, turn ownership and hand privacy',()=>{
+  const s=room(2,{modules:[0]});assert.equal(s.deck.length,0);
+  act(s,0,{type:'pass',ids:[...s.players[0].hand]});assert.equal(s.players[0].hand.length,6);
+  assert.throws(()=>act(s,0,{type:'pass',ids:[]}),/turn/);
+  const v=view(s,1);assert.ok(!('deck'in v));assert.ok(v.players.every(p=>!('hand'in p)&&!('token'in p)));
+  assert.throws(()=>room(3,{modules:[0]}),/more modules/);
+});
+test('independent device sessions, reconnect, stale actions and spectator access',async()=>{
+  const sqlite=new DatabaseSync(':memory:');sqlite.exec(readFileSync(new URL('./drizzle/0000_game_rooms.sql',import.meta.url),'utf8'));
+  const db={prepare:s=>({bind:(...args)=>({first:()=>sqlite.prepare(s).get(...args),run:()=>({meta:sqlite.prepare(s).run(...args)})})})};
+  const send=(i,a)=>api(new Request('http://table/api/ABCDEF',{method:a?'POST':'GET',headers:{Authorization:'Bearer '+String(i).repeat(48)},body:a?JSON.stringify(a):undefined}),db);
+  await send(1,{type:'create',name:'A'});
+  for(let i=2;i<=6;i++) assert.equal((await send(i,{type:'join',name:'Seat '+i})).status,200);
+  assert.equal((await send(7,{type:'join',name:'Full'})).status,400);
+  assert.equal((await send(7)).status,403);
+  let data=await (await send(1)).json();
+  assert.equal((await send(1,{type:'start',options:data.state.options,revision:1})).status,409);
+  data=await(await send(1,{type:'start',options:data.state.options,revision:data.revision})).json();
+  const other=(await(await send(2)).json()).state;
+  assert.ok(other.hand.every(id=>!data.state.hand.includes(id)));assert.deepEqual((await(await send(2)).json()).state.hand,other.hand);
+  assert.equal((await send(2,{type:'pass',revision:data.revision,ids:[]})).status,400);
+});

@@ -1,0 +1,7 @@
+import {readFile,writeFile,mkdir,cp} from 'node:fs/promises';
+const files=['public/deck.js','public/rules.js','game.js','api.js'];
+let worker='';
+for (const file of files) worker+=(await readFile(file,'utf8')).replace(/^import .+?;\s*$/gm,'').replace(/^export /gm,'')+'\n';
+worker+='export default {async fetch(request,env){const path=new URL(request.url).pathname;if(path.startsWith("/api/"))return api(request,env.DB);return env.ASSETS.fetch(request);}};\n';
+await mkdir('dist/server',{recursive:true});await writeFile('dist/server/index.js',worker);
+await cp('public','dist/client',{recursive:true});
