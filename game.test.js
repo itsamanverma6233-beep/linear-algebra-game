@@ -93,7 +93,7 @@ test('independent device sessions, reconnect, stale actions and spectator access
   assert.equal((await send(2,{type:'pass',revision:data.revision,ids:[]})).status,400);
 });
 test('private split vote, clarification, Groq referee and deferred scoring',async()=>{
- const s=room(3,{fair:true,coop:true,missions:true});play(s);
+ const s=room(3,{fair:true,coop:true});play(s);
  const links=s.pending.links.map(l=>l.pos);
  act(s,1,{type:'vote',choice:'agree',links});
  assert.deepEqual(view(s,2).pending.votes,{1:true});

@@ -8,4 +8,3 @@ export const lessons=[
  ['Two real vectors are orthogonal when their dot product is zero.','Try two perpendicular vectors and compute their dot product.','The dot product of (1,1) and (1,−1) is zero, so they form an orthogonal basis of the plane.'],
  ['A real symmetric matrix equals its transpose and has an orthonormal eigenbasis.','Check symmetry, then look for perpendicular eigenvectors.','The symmetric matrix [[0,1],[1,0]] has perpendicular eigenvectors (1,1) and (1,−1) with eigenvalues 1 and −1.']
 ];
-export const missions=['Connect cards from two modules','Connect at least two board cards','Play a three-point card'];

@@ -40,8 +40,8 @@ function deal(s,opts) {
   requireThat(Number.isInteger(first)&&s.players[first],'Choose a starting player.');
   const deck=DECK.map((_,i)=>i).filter(i=>modules.includes(DECK[i].module)&&(!opts.easy||DECK[i].points<=2));
   requireThat(deck.length>=1+s.players.length*6,'Choose more modules to deal six cards to each player and one to the board.');
-  s.options={hintLimit:opts.hintLimit??3,fair:opts.fair!==false,coop:!!opts.coop,missions:!!opts.missions,target:opts.target,mode:opts.mode,modules,first,challenge:!!opts.challenge,support:!!opts.support};
-  s.discoveries=[];s.appeals=[];s.players.forEach(p=>{p.rescue=1;p.mission=Math.floor(Math.random()*3);});
+  s.options={hintLimit:opts.hintLimit??3,fair:opts.fair!==false,coop:!!opts.coop,target:opts.target,mode:opts.mode,modules,first,challenge:!!opts.challenge,support:!!opts.support};
+  s.discoveries=[];s.appeals=[];s.players.forEach(p=>{p.rescue=1;});
   s.deck=shuffle(deck);s.board['0,0']=take(s);s.turn=first;
   for (let i=0;i<6;i++) for (let j=0;j<s.players.length;j++) s.players[(first+j)%s.players.length].hand.push(take(s));
   s.phase='play';
@@ -76,9 +76,6 @@ export function finishReview(s,links) {
     const receiver=p.challenge?.by??s.turn;
     const base=points(p.id,links);
     const total=p.worked&&base>0?Math.ceil(base/2):base;
-    const winner=s.players[receiver];
-    const goals=[links.some(l=>DECK[l.id].module!==DECK[p.id].module),links.length>=2,DECK[p.id].points===3];
-    if(s.options.missions&&!winner.missionDone&&goals[winner.mission]){winner.missionDone=true;award(s,receiver,2);log(s,winner.name+' completed a secret mission (+2).');}
     (s.discoveries??=[]).push({id:p.id,pos:key(p.x,p.y),links:links.map(l=>l.pos),text:p.challenge?.text??p.explanation,by:receiver,total,base});
     award(s,receiver,total);
     if (p.support&&!p.challenge) award(s,p.support.by,2);
@@ -179,5 +176,5 @@ export function act(s,who,a) {
 export function view(s,me) {
   const {deck,discard,players,hints,...shared}=s;
   if(s.pending&&s.options.fair)shared.pending={...s.pending,votes:Object.fromEntries(Object.keys(s.pending.votes).map(i=>[i,true]))};
-  return {...shared,hint:hints?.[me],hintsLeft:Math.max(0,(s.options.hintLimit??3)-(players[me].hintsUsed??0)),mission:s.options.missions?players[me].mission:null,missionDone:!!players[me].missionDone,rescues:players[me].rescue??0,me,deckCount:deck.length,discardCount:discard.length,hand:players[me].hand,players:players.map(p=>({name:p.name,score:p.score,count:p.hand.length}))};
+  return {...shared,hint:hints?.[me],hintsLeft:Math.max(0,(s.options.hintLimit??3)-(players[me].hintsUsed??0)),rescues:players[me].rescue??0,me,deckCount:deck.length,discardCount:discard.length,hand:players[me].hand,players:players.map(p=>({name:p.name,score:p.score,count:p.hand.length}))};
 }
