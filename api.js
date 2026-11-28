@@ -1,7 +1,8 @@
-import {createRoom,joinRoom,act,view,requireThat} from './game.js';
+import {judge} from './referee.js';
+import {finishReview,createRoom,joinRoom,act,view,requireThat} from './game.js';
 
 const json=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store'}});
-export async function api(request,db) {
+export async function api(request,db,secret) {
   const url=new URL(request.url);
   const token=request.headers.get('Authorization')?.replace(/^Bearer /,'');
   if (!/^[0-9a-f]{48}$/.test(token||'')) return json({error:'Open the room again to reconnect.'},401);
@@ -40,7 +41,11 @@ export async function api(request,db) {
     if (me<0) return json({error:'Join this table first.'},403);
     if (a.type!=='join') {
       if (a.revision!==row.revision) return json({error:'The table changed. Review the latest move and try again.'},409);
-      act(s,me,a);
+      if(a.type==='referee'){
+        const ruling=await judge(s,me,secret);
+        s.pending.ruling=ruling;s.log.push('Groq referee · '+ruling.verdict+' · '+ruling.reason);
+        if(ruling.verdict==='verified')finishReview(s,s.pending.links);
+      }else act(s,me,a);
     }
     const result=await db.prepare('UPDATE rooms SET data = ?, revision = revision+1, expires = ? WHERE code = ? AND revision = ?').bind(JSON.stringify(s),expires,code,row.revision).run();
     if (!result.meta.changes) return json({error:'Another player updated the table. Please try again.'},409);

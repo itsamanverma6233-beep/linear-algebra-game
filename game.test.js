@@ -1,3 +1,4 @@
+import {judge} from './referee.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRoom,joinRoom,act,view} from './game.js';
@@ -9,7 +10,7 @@ import {readFileSync} from 'node:fs';
 function room(n,options={}) {
   const s=createRoom('ABCDEF','Player 1','t0');
   for(let i=1;i<n;i++)joinRoom(s,'Player '+(i+1),'t'+i);
-  act(s,0,{type:'start',options:{...s.options,...options}});return s;
+  act(s,0,{type:'start',options:{...s.options,fair:false,...options}});return s;
 }
 function play(s,pos=available(s.board)[0]){
   const [x,y]=pos.split(',').map(Number);
@@ -90,4 +91,27 @@ test('independent device sessions, reconnect, stale actions and spectator access
   const other=(await(await send(2)).json()).state;
   assert.ok(other.hand.every(id=>!data.state.hand.includes(id)));assert.deepEqual((await(await send(2)).json()).state.hand,other.hand);
   assert.equal((await send(2,{type:'pass',revision:data.revision,ids:[]})).status,400);
+});
+test('private split vote, clarification, Groq referee and deferred scoring',async()=>{
+ const s=room(3,{fair:true,coop:true,missions:true});play(s);
+ const links=s.pending.links.map(l=>l.pos);
+ act(s,1,{type:'vote',choice:'agree',links});
+ assert.deepEqual(view(s,2).pending.votes,{1:true});
+ act(s,2,{type:'vote',choice:'disagree',text:'Check the dimensions',links:[]});
+ assert.equal(s.pending.stage,'learn');
+ act(s,1,{type:'rescue',text:'Try two by two matrices.'});
+ assert.equal(s.players[1].rescue,0);
+ assert.throws(()=>act(s,2,{type:'worked'}));
+ act(s,0,{type:'worked'});act(s,0,{type:'revise',text:'For a square matrix the dimensions match.'});
+ for(const i of [1,2])act(s,i,{type:'vote',choice:'unsure',links:[]});
+ assert.equal(s.pending.stage,'dispute');
+ await assert.rejects(judge(s,0,''),/awaiting activation/);
+ await assert.rejects(judge(s,0,'test',async()=>new Response(null,{status:429})),/usage limit/);
+ s.pending.ruling=await judge(s,0,'test',async(url,init)=>{
+   assert.equal(new URL(url).hostname,'api.groq.com');assert.ok(!init.body.includes('Player 1'));
+   return Response.json({choices:[{message:{content:JSON.stringify({verdict:'unresolved',reason:'Check the hypothesis using the definition.'})}}]});
+ });
+ act(s,0,{type:'defer'});const appeal=s.appeals[0];
+ assert.ok(appeal.ruling);act(s,0,{type:'settle',accept:true,text:'Instructor confirmed the square-matrix hypothesis.'});
+ assert.equal(s.players[0].score,appeal.total);assert.equal(s.appeals.length,0);
 });
