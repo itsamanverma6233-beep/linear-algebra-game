@@ -1,3 +1,4 @@
+import {startSolo,soloStep} from './solo.js';
 import {judge} from './referee.js';
 import {finishReview,createRoom,joinRoom,act,view,requireThat} from './game.js';
 
@@ -26,6 +27,7 @@ export async function api(request,db,secret) {
       await db.prepare('DELETE FROM rooms WHERE expires < ?').bind(now).run();
       if (!row) {
         const s=createRoom(code,a.name,token);
+        if(a.solo===true)startSolo(s);
         const result=await db.prepare('INSERT OR IGNORE INTO rooms (code,revision,data,expires) VALUES (?,1,?,?)').bind(code,JSON.stringify(s),expires).run();
         if (result.meta.changes) return json({state:view(s,0),revision:1});
         row=await read();
@@ -41,7 +43,10 @@ export async function api(request,db,secret) {
     if (me<0) return json({error:'Join this table first.'},403);
     if (a.type!=='join') {
       if (a.revision!==row.revision) return json({error:'The table changed. Review the latest move and try again.'},409);
-      if(a.type==='referee'){
+      if(s.solo){
+        requireThat(me===0,'Only the learner can play this match.');
+        await soloStep(s,a,secret);
+      }else if(a.type==='referee'){
         const ruling=await judge(s,me,secret);
         s.pending.ruling=ruling;s.log.push('Groq referee · '+ruling.verdict+' · '+ruling.reason);
         if(ruling.verdict==='verified')finishReview(s,s.pending.links);

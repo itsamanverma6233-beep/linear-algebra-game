@@ -115,3 +115,25 @@ test('private split vote, clarification, Groq referee and deferred scoring',asyn
  assert.ok(appeal.ruling);act(s,0,{type:'settle',accept:true,text:'Instructor confirmed the square-matrix hypothesis.'});
  assert.equal(s.players[0].score,appeal.total);assert.equal(s.appeals.length,0);
 });
+
+import {startSolo,soloStep} from './solo.js';
+test('solo learner gets coaching, revises, reviews the opponent and finishes a match',async()=>{
+ const s=createRoom('SOLOAA','Learner','human');startSolo(s);
+ assert.equal(s.players.length,2);assert.equal(view(s,0).hand.length,6);
+ assert.throws(()=>joinRoom(s,'Visitor','new'));
+ const tutor=async()=>({correct:true,text:'For example, the columns form a spanning set for the column space.'});
+ await soloStep(s,{type:'chat',text:'What is a spanning set?'},'test',tutor);
+ assert.equal(s.chat.at(-1).who,1);
+ play(s);
+ await soloStep(s,{type:'soloNext'},'test',async()=>({correct:false,text:'Check the dimensions.'}));
+ assert.equal(s.pending.stage,'learn');
+ await soloStep(s,{type:'revise',text:'The dimensions agree.'},'test',tutor);
+ await soloStep(s,{type:'soloNext'},'test',tutor);
+ assert.equal(s.turn,1);
+ for(let i=0;i<300&&s.phase!=='over';i++){
+   if(s.phase==='play'&&s.turn===0)play(s);
+   else if(s.phase==='review'&&s.turn===1)await soloStep(s,{type:'vote',links:s.pending.links.map(l=>l.pos)},'test',tutor);
+   else await soloStep(s,{type:'soloNext'},'test',tutor);
+ }
+ assert.equal(s.phase,'over');assert.ok(s.players[1].score>0);
+});
