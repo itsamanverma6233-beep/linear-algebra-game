@@ -128,7 +128,7 @@ function review() {
 }
 function game() {
   const over=['settle','over'].includes(state.phase),turn=state.players[state.turn];
-  app.innerHTML=roomTop(over?'Final scores':'Round '+state.round)+'<div class="gamecolumns inplay"><div class="flow">'+(over?'<section class="winner"><span class="smallcap">Game complete</span><h2>'+(state.phase==='settle'?'Pending final review':state.options.coop?'Team total · '+state.players.reduce((n,p)=>n+p.score,0)+' / '+state.options.target:esc(state.winners.map(i=>state.players[i].name).join(' & '))+(state.winners.length===1?' wins!':' share the win!'))+'</h2>'+btn('new','Create another room')+'</section>':'<div class="turnbar"><b>'+esc(state.phase==='review'?'Table review':state.me===state.turn?'Your turn':turn.name+'’s turn')+'</b><span>'+state.options.mode+' · '+state.options.target+' pts'+(state.finishing?' · Final round':'')+'</span></div>')+drawBoard()+(over?'':state.phase==='review'?review()+hand():hand()+placement())+'</div><aside class="flow"><details class="panel compact-panel" data-panel="scores"><summary>Scoreboard</summary>'+seats()+'</details><details class="panel compact-panel" data-panel="discussion"><summary>Table discussion</summary><div class="messages">'+(state.chat.length?state.chat.map(m=>'<p><b>'+esc(state.players[m.who].name)+'</b> '+esc(m.text)+'</p>').join(''):'<p class="hint">Ask a question or discuss a connection.</p>')+'</div><form id="chatForm"><input aria-label="Table message" id="chat" maxlength="500" placeholder="Message the table" value="'+esc(chat)+'"><button class="secondary">Send</button></form></details>'+'</aside></div>';
+  app.innerHTML=roomTop(over?'Final scores':'Round '+state.round)+'<section class="score-strip panel" aria-label="Scoreboard"><h2>Scoreboard</h2>'+seats()+'</section><div class="gamecolumns inplay"><div class="flow">'+(over?'<section class="winner"><span class="smallcap">Game complete</span><h2>'+(state.phase==='settle'?'Pending final review':state.options.coop?'Team total · '+state.players.reduce((n,p)=>n+p.score,0)+' / '+state.options.target:esc(state.winners.map(i=>state.players[i].name).join(' & '))+(state.winners.length===1?' wins!':' share the win!'))+'</h2>'+btn('new','Create another room')+'</section>':'<div class="turnbar"><b>'+esc(state.phase==='review'?'Table review':state.me===state.turn?'Your turn':turn.name+'’s turn')+'</b><span>'+state.options.mode+' · '+state.options.target+' pts'+(state.finishing?' · Final round':'')+'</span></div>')+drawBoard()+(over?'':state.phase==='review'?review()+hand():hand()+placement())+'</div><aside class="flow"><details class="panel compact-panel" data-panel="discussion"><summary>Table discussion</summary><div class="messages">'+(state.chat.length?state.chat.map(m=>'<p><b>'+esc(state.players[m.who].name)+'</b> '+esc(m.text)+'</p>').join(''):'<p class="hint">Ask a question or discuss a connection.</p>')+'</div><form id="chatForm"><input aria-label="Table message" id="chat" maxlength="500" placeholder="Message the table" value="'+esc(chat)+'"><button class="secondary">Send</button></form></details>'+'</aside></div>';
   const side=app.querySelector('aside'),recent=state.discoveries?.at(-1);
   if(state.phase==='play'&&state.turn===state.me){
     const handPanel=app.querySelector('.hand')?.closest('section');
@@ -145,14 +145,21 @@ function game() {
   }
   if(state.options.coop||state.mission!=null)side.insertAdjacentHTML('afterbegin','<section class="panel">'+(state.options.coop?'<h2>Team goal</h2><p>'+state.players.reduce((n,p)=>n+p.score,0)+' / '+state.options.target+' points</p>':'')+(state.mission!=null?'<h3>Your secret mission</h3><p>'+missions[state.mission]+(state.missionDone?' · Completed':' · +2 points')+'</p>':'')+'</section>');
   if(state.appeals?.length){const a=state.appeals[0];side.insertAdjacentHTML('afterbegin','<section class="panel"><h2>Pending appeals · '+state.appeals.length+'</h2><p>'+esc(state.players[a.by].name)+' · '+esc(DECK[a.id].name)+' with '+a.links.map(i=>esc(DECK[i].name)).join(', ')+'</p><blockquote>'+esc(a.text)+'</blockquote>'+(a.ruling?'<p>AI review · '+esc(a.ruling.reason)+'</p>':'')+(a.objections||[]).map(o=>'<p>Objection · '+esc(o)+'</p>').join('')+'<p>'+a.total+' points under review. The host records the independent ruling.</p>'+(state.me===0?btn('uphold','Award points')+btn('dismiss','Close without points'):'')+'</section>');}
+  side.insertAdjacentHTML('beforeend','<section class="panel timeline-panel"><h2>Move timeline</h2><p class="hint">Submissions, connections &amp; results</p><div class="timeline-list history-list">'+timeline()+'</div></section>');
   if(recent){
-    const reel=over?state.discoveries.slice().sort((a,b)=>b.total-a.total).slice(0,5):[recent];
-    side.insertAdjacentHTML('beforeend','<details class="panel compact-panel" data-panel="discoveries"><summary>'+(over?'Discovery reel':'Latest connection')+'</summary>'+reel.map(d=>'<p><b>'+esc(DECK[d.id].name)+'</b> · '+d.total+' pts</p><blockquote>'+esc(d.text)+'</blockquote>').join('')+'</details>');
     document.querySelectorAll('.boardcard').forEach(b=>{if([recent.id,...recent.links.map(k=>state.board[k])].includes(+b.dataset.id))b.classList.add('lit');});
   }
   if($('#chatForm'))$('#chatForm').onsubmit=async e=>{e.preventDefault();if(!chat.trim())return;if(await move({type:'chat',text:chat})){chat='';render();}};
   const sc=$('#boardscroll');if(sc){sc.scrollLeft=boardPosition?.[0]??(sc.scrollWidth-sc.clientWidth)/2;sc.scrollTop=boardPosition?.[1]??(sc.scrollHeight-sc.clientHeight)/2;sc.onscroll=()=>{boardPosition=[sc.scrollLeft,sc.scrollTop];};}
   const msgs=$('.messages');if(msgs)msgs.scrollTop=msgs.scrollHeight;
+}
+function timeline() {
+  const latest=state.discoveries?.at(-1);
+  const connection=latest?'<p class="accepted"><strong>Latest accepted connection</strong><br>'+esc(DECK[latest.id].name)+' · '+latest.total+' pts<br>'+esc(latest.text)+'</p>':'';
+  return connection+(state.log.length?state.log.slice().reverse().map(line=>{
+    const tone=line.startsWith('Accepted ·')?'accepted':line.startsWith('Declined ·')?'declined':/played .* · /.test(line)?'submitted':'';
+    return '<p class="'+tone+'">'+(tone==='submitted'?'<strong>Submitted</strong><br>':'')+esc(line)+'</p>';
+  }).join(''):'<p class="hint">Your first submission and its result will appear here.</p>');
 }
 function resultDock() {
   let dock=$('#resultDock');
@@ -165,7 +172,7 @@ function resultDock() {
   const tone=reviewing?'pending':outcome?.startsWith('Accepted')?'accepted':outcome?'declined':'neutral';
   const title=reviewing?(state.pending?.ruling?.verdict==='unresolved'?'Needs review':state.pending?.stage==='learn'?'Try again':'Answer under review'):outcome?.startsWith('Accepted')?'Answer accepted':outcome?'Answer declined':'Ready to play';
   const detail=reviewing?(state.pending?.aiError||state.log.at(-1)||'Waiting for the table.'):outcome?.split(' · ').slice(1).join(' · ')||'Select a card, then a space on the grid.';
-  const content='<div class="result-symbol" aria-hidden="true">'+icon(tone==='accepted'?'check':tone==='declined'?'close':'info',22)+'</div><div class="result-copy" role="status" aria-live="polite" aria-atomic="true"><strong>'+title+'</strong><p>'+esc(detail)+'</p></div>'+btn('moveDetails','Details','secondary')+btn('history','History','textbtn');
+  const content='<div class="result-symbol" aria-hidden="true">'+icon(tone==='accepted'?'check':tone==='declined'?'close':'info',22)+'</div><div class="result-copy" role="status" aria-live="polite" aria-atomic="true"><strong>'+title+'</strong><p>'+esc(detail)+'</p></div>'+btn('moveDetails','Details','secondary')+btn('history','Timeline','textbtn');
   dock.className='result-dock '+tone;
   if(dock.innerHTML!==content)dock.innerHTML=content;
 }
@@ -253,7 +260,7 @@ document.addEventListener('click',async e=>{
   switch(action) {
     case 'close':dialog.close();return;
     case 'moveDetails':moveDetails();return;
-    case 'history':modal('Move history','<div class="history-list">'+(state.log.length?state.log.slice().reverse().map(line=>'<p class="'+(line.startsWith('Accepted ·')?'accepted':line.startsWith('Declined ·')?'declined':'')+'">'+esc(line)+'</p>').join(''):'<p>No moves yet.</p>')+'</div>');return;
+    case 'history':modal('Move timeline','<p class="hint">Submissions, connections &amp; results</p><div class="history-list">'+timeline()+'</div>');return;
     case 'soloTab':mode='solo';render();return;
     case 'soloSkip':await move({type:'soloSkip'});return;
     case 'hint':notify('Preparing your hint…');await move({type:'hint'});return;
