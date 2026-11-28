@@ -1,3 +1,4 @@
+import {revisionTopics} from './cheatsheet.js';
 import {lessons} from './learn.js';
 import {DECK} from './deck.js';
 import {MODULES,connected,points,available,key} from './rules.js';
@@ -19,6 +20,7 @@ const dot=i=>'<span class="modicon" style="--c:'+color[i]+'">'+symbols[i]+'</spa
 const cardImg=(id)=>'<img draggable="false" src="./cards/'+id+'.webp" alt="'+esc(DECK[id].name+', '+DECK[id].points+' points, '+DECK[id].code)+'">';
 const args=new URLSearchParams(location.search);
 let code=(args.get('room')||'').toUpperCase().slice(0,6),token='',state=null,revision=0,mode=code?'join':'create',page='play',busy=false,polling=false,lib=-1,search='',lastNotice;
+let cheatQuery='',cheatModule=-1;
 let name='',selected=null,cell=null,exchanging=false,exchanges=new Set(),explanation='',chosenLinks=null,reviewLinks=null,chat='',opts=null,reviewDraft='',responseType='',lastUpdate='',boardPosition=null;
 function getSaved(k) {try{return localStorage.getItem('vt:'+k)||'';}catch{return '';}}
 function save(k,v) {try{localStorage.setItem('vt:'+k,v);}catch{}}
@@ -37,6 +39,7 @@ function credits() {
   modal('Credits & license','<div class="prose"><p>The <i>Linear Algebra Card Game</i> was designed by Martijn Boussé, Monica Salvioli, Philippe Dreesen, Max Sondag, Marieke Musegaas and Ralf Peeters at Maastricht University. Original graphic design and artwork by Henrique Athayde.</p><p>Vector Table adapts the 2026 print game for online play. The original cards, rules and this adaptation are shared under <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener">CC BY-NC-SA 4.0</a>.</p><p><a href="https://www.linearalgebragame.eu/" target="_blank" rel="noopener">Original game website</a></p></div>');
 }
 $('#rules').innerHTML=icon('book')+' Rulebook';$('#rules').onclick=guide;$('#credits').onclick=credits;
+$('#cheatnav').onclick=()=>{page='cheatsheet';render();};
 $('#playnav').onclick=()=>{page='play';render();};$('#decknav').onclick=()=>{page='library';lib=-1;search='';render();};
 function moduleList() {
   return MODULES.map((m,i)=>'<button class="module" data-action="module" data-i="'+i+'">'+dot(i)+'<span>'+m+'</span><small>'+count(i)+'</small></button>').join('');
@@ -48,6 +51,20 @@ function home() {
   <section class="panel deckpanel"><div class="sectionheading"><span class="sectionicon peach">${icon('layers',23)}</span><h2>Explore the deck</h2></div><p class="subtext">Eight modules, from vectors to diagonalization.</p><div class="modulelist">${moduleList()}</div></section></div>`;
   drawHero($('#art'));
   $('#entry').onsubmit=e=>{e.preventDefault();enter();};
+}
+function cheatSheet() {
+  app.innerHTML='<section class="panel cheat-sheet"><span class="smallcap">Learn · Connect · Revise</span><h1>Linear algebra cheat sheet</h1><p class="subtext">Quick revision for real, finite-dimensional linear algebra. Open a topic for an example, its connections and common mistakes.</p><div class="filters"><label>Topic search<input type="search" id="cheatSearch" placeholder="Try rank, inverse, projection…"></label><label>Module<select id="cheatModule"><option value="-1">All modules</option>'+MODULES.map((m,i)=>'<option value="'+i+'">'+m+'</option>').join('')+'</select></label></div><div class="connection-path"><b>One connected story</b><p>Ax=b → column combinations → span &amp; consistency → pivots &amp; rank → independence &amp; basis → invertibility → eigenvectors &amp; diagonalization</p><p>When Ax=b cannot be solved exactly: orthogonality → projection → least squares.</p></div><p id="cheatCount" class="hint" role="status"></p><div id="cheatTopics"></div></section>';
+  const update=()=>{
+    cheatQuery=$('#cheatSearch').value;cheatModule=+$('#cheatModule').value;
+    const q=cheatQuery.toLowerCase().trim(),module=cheatModule;
+    const topics=revisionTopics.filter(t=>(module<0||t.module===module)&&Object.values(t).join(' ').toLowerCase().includes(q));
+    $('#cheatCount').textContent=topics.length+' revision topics';
+    $('#cheatTopics').innerHTML=topics.length?MODULES.map((m,i)=>{
+      const cards=topics.filter(t=>t.module===i);return cards.length?'<section class="revision-module"><h2>'+dot(i)+' '+m+'</h2><div class="revision-grid">'+cards.map(t=>'<article class="revision-card"><h3>'+esc(t.title)+'</h3><p>'+esc(t.idea)+'</p><div class="formula">'+esc(t.formula)+'</div><details><summary>Example, connections &amp; exam tips</summary><dl><dt>Example</dt><dd>'+esc(t.example)+'</dd><dt>Connect it</dt><dd>'+esc(t.connection)+'</dd><dt>When to use it</dt><dd>'+esc(t.use)+'</dd><dt>Watch out</dt><dd>'+esc(t.trap)+'</dd></dl></details></article>').join('')+'</div></section>':'';
+    }).join(''):'<p class="subtext">No matching topics. Try another term or select all modules.</p>';
+  };
+  $('#cheatSearch').value=cheatQuery;$('#cheatModule').value=cheatModule;
+  $('#cheatSearch').oninput=update;$('#cheatModule').onchange=update;update();
 }
 function library() {
   app.innerHTML='<section class="panel lib"><h1>Card library</h1><p class="subtext">Browse the 193 cards by module or concept.</p><div class="actions"><a class="primary" href="./LinearAlgebraGame.pdf" download="LinearAlgebraGame.pdf">Download printable cards &amp; rules (PDF)</a></div><p class="hint">Print pages 8–17 for the cards at actual size. The complete PDF includes the rules, score tracker and blank cards. Cut along the printed guides.</p><div class="filters"><label>Module<select id="moduleSelect"><option value="-1">All modules</option>'+MODULES.map((m,i)=>'<option value="'+i+'" '+(lib===i?'selected':'')+'>'+m+'</option>').join('')+'</select></label><label>Search<input id="search" type="search" value="'+esc(search)+'" placeholder="Find a card"></label></div><div id="results"></div></section>';
@@ -165,8 +182,9 @@ function render() {
   const openPanels=[...app.querySelectorAll('details[data-panel][open]')].map(el=>el.dataset.panel);
   const prev=document.activeElement,focusId=prev?.id;
   let start,end;try{start=prev.selectionStart;end=prev.selectionEnd;}catch{}
+  $('#cheatnav').classList.toggle('on',page==='cheatsheet');
   $('#playnav').classList.toggle('on',page==='play');$('#decknav').classList.toggle('on',page==='library');
-  if(page==='library')library();else if(!state)home();else if(state.phase==='lobby')lobby();else game();
+  if(page==='cheatsheet')cheatSheet();else if(page==='library')library();else if(!state)home();else if(state.phase==='lobby')lobby();else game();
   for(const id of openPanels)app.querySelector('[data-panel="'+id+'"]')?.setAttribute('open','');
   document.body.classList.toggle('playing',page==='play'&&!!state&&state.phase!=='lobby');
   if(focusId&&app.contains(document.getElementById(focusId))){const el=document.getElementById(focusId);el.focus({preventScroll:true});if(start!=null)try{el.setSelectionRange(start,end);}catch{}}
