@@ -60,7 +60,7 @@ export async function api(request,db,secret,services={}) {
         const draft={compactLesson:true,practiceQuestion:lesson.question,id:lesson.cardId??DECK.findIndex(c=>c.name===lesson.card),links:lesson.neighbors.map((name,i)=>({id:lesson.neighborIds?.[i]??DECK.findIndex(c=>c.name===name)})),explanation:lesson.submitted};
         const teaching=await (services.teach??teachConnection)(draft,lesson,secret);
         let saved=false;
-        for(let attempt=0;attempt<16;attempt++){const latest=await read(),current=JSON.parse(latest.data),target=current.learning?.find(l=>l.uid===a.lessonId);requireThat(target,'Lesson unavailable.');requireThat(!target.question||target.question===teaching.question,'The follow-up must stay unchanged during a recheck.');Object.assign(target,teaching,{unavailable:false});if((await write(current,latest.revision)).meta.changes){saved=true;break;}}
+        for(let attempt=0;attempt<16;attempt++){const latest=await read(),current=JSON.parse(latest.data),target=current.learning?.find(l=>l.uid===a.lessonId);requireThat(target,'Lesson unavailable.');requireThat(!target.question||target.question===teaching.question,'The follow-up must stay unchanged during a recheck.');Object.assign(target,teaching,{unavailable:false});delete target.teachingError;if((await write(current,latest.revision)).meta.changes){saved=true;break;}}
         requireThat(saved,'The table is busy. Retry the lesson.');return respond(await read());
       }else if(a.type==='hint')await giveHint(s,me,secret);
       else if(s.solo&&!['practice','revealPractice','skipReviewer','skipTurn'].includes(a.type))await soloStep(s,a,secret);
@@ -95,12 +95,14 @@ export async function api(request,db,secret,services={}) {
       requireThat(saved,'The table is busy. Retry the AI review after its timer expires.');
       // Commit the verdict and score before requesting the optional teaching example.
       if(committedRuling){
-        let teaching;
-        try{teaching=await (services.teach??teachConnection)(job.p,ruling,secret);}catch{}
-        if(teaching)for(let retry=0;retry<16;retry++){
+        let teaching,teachingError;
+        try{teaching=await (services.teach??teachConnection)(job.p,ruling,secret);}
+        catch(error){teachingError=error.name==='RuleError'&&error.message.includes('usage limit')?'The AI reached its usage limit. Try again later.':'The worked example could not be checked. Try generating it again.';}
+        for(let retry=0;retry<16;retry++){
           const latest=await read(),current=JSON.parse(latest.data),lesson=current.learning?.find(l=>l.uid===job.uid);
           if(!lesson?.unavailable)break;
-          Object.assign(lesson,teaching,{unavailable:false});
+          if(teaching)Object.assign(lesson,teaching,{unavailable:false});
+          else lesson.teachingError=teachingError;
           if((await write(current,latest.revision)).meta.changes)break;
         }
       }

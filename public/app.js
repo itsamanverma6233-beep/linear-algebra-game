@@ -201,7 +201,7 @@ function learningPanel() {
   return '<section class="panel lesson-panel connection-lesson"><h2>Learn from this connection</h2>'+
     (records.length>1?'<label>Review a move<select id="lessonSelect">'+options+'</select></label>':'')+
     '<p class="lesson-status '+tone+'">'+label+'</p><p><b>'+esc(lesson.card)+'</b> with '+lesson.neighbors.map(esc).join(', ')+'</p>'+
-    (lesson.unavailable?'<p>The learning example is temporarily unavailable.</p>'+btn('retryLesson','Retry learning example','secondary','data-lesson="'+esc(lesson.uid)+'"'):
+    (lesson.unavailable?'<p>'+esc(lesson.teachingError||'The worked example is pending. You can retry if it does not appear.')+'</p>'+btn('retryLesson','Retry learning example','secondary','data-lesson="'+esc(lesson.uid)+'"'):
       '<div class="connection-lesson-content"><div><h3>Connection theory</h3><p>'+esc(lesson.explanation)+'</p></div><div><h3>Worked example</h3><blockquote>'+esc(lesson.example)+'</blockquote></div></div>'+practicePanel(lesson))+'</section>';
 }
 function game() {
