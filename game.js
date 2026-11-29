@@ -48,6 +48,9 @@ function deal(s,opts) {
   if(!s.solo)s.turnDeadline=Date.now()+120000;
 }
 function log(s,message) {s.log.push(message);}
+function recordTurnEvent(s,kind,count=0){
+  (s.turnEvents??=[]).push({uid:crypto.randomUUID(),kind,by:s.turn,count,round:s.round,createdAt:Date.now()});
+}
 function award(s,i,n) {
   s.players[i].score+=n;
   if(s.options.coop && s.players.reduce((sum,p)=>sum+p.score,0)>=s.options.target)s.finishing=true;
@@ -73,6 +76,7 @@ export function syncTurnClock(s,now=Date.now()){
   if(s.solo||s.phase!=='play')return false;
   if(!s.turnDeadline){s.turnDeadline=now+120000;return true;}
   if(now<s.turnDeadline)return false;
+  recordTurnEvent(s,'timeout');
   log(s,s.players[s.turn].name+' ran out of time and passed.');
   s.lastTimeout={by:s.turn,round:s.round};
   advance(s);
@@ -114,6 +118,7 @@ export function act(s,who,a) {
   }
   if(a.type==='skipTurn'){
     requireThat(who===0&&s.phase==='play'&&s.turn!==0&&Date.now()-(s.players[s.turn].lastSeen??Date.now())>90000,'Only the host can skip an absent player after 90 seconds.');
+    recordTurnEvent(s,'skipped');
     log(s,'Host skipped the absent player’s turn.');advance(s);return;
   }
   if(a.type==='skipReviewer'){
@@ -162,7 +167,10 @@ export function act(s,who,a) {
       for (const id of ids) {const next=take(s);if(next===undefined) break;drawn.push(next);}
       s.discard.push(...ids);
       while (drawn.length<ids.length) drawn.push(take(s));
-      active.hand.push(...drawn);log(s,active.name+' passed and exchanged '+ids.length+' cards.');advance(s);return;
+      active.hand.push(...drawn);
+      recordTurnEvent(s,ids.length?'exchange':'pass',ids.length);
+      log(s,active.name+(ids.length?' exchanged '+ids.length+' cards and passed.':' passed without exchanging cards.'));
+      advance(s);return;
     }
     requireThat(active.hand.includes(a.id)&&Number.isSafeInteger(a.x)&&Number.isSafeInteger(a.y),'Select a card and an open space.');
     requireThat(!(key(a.x,a.y) in s.board),'That space is occupied.');

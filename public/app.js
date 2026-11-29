@@ -94,8 +94,8 @@ function lobby() {
 }
 function hand() {
   const active=state.phase==='play'&&state.turn===state.me;
-  return '<section class="panel"><div class="sectionheading"><h2>Your hand</h2><span class="badge">'+state.hand.length+' cards</span></div><p class="subtext">'+(exchanging?'Select any cards to exchange, or pass with none selected.':active?'Choose a card, then choose a space on the board.':'Only you can see these cards.')+'</p><div class="hand">'+state.hand.map(id=>btn(active?'select':'inspect',cardImg(id),'printcard '+((exchanging?exchanges.has(id):selected===id)?'picked':''),'data-id="'+id+'" aria-pressed="'+(exchanging?exchanges.has(id):selected===id)+'"')).join('')+'</div>'+
-  (active?(exchanging?'<div class="actions">'+btn('cancelPass','Cancel')+btn('pass',exchanges.size?'Exchange '+exchanges.size+' and pass':'Pass without exchanging','primary')+'</div>':btn('exchange','Pass or exchange cards','textbtn')):'')+'</section>';
+  return '<section class="panel"><div class="sectionheading"><h2>Your hand</h2><span class="badge">'+state.hand.length+' cards</span></div><p class="subtext">'+(exchanging?'Select the cards you want to replace. Each selected card gets a random replacement, then your turn passes.':active?'Choose a card, then choose a space on the board.':'Only you can see these cards.')+'</p><div class="hand">'+state.hand.map(id=>btn(active?'select':'inspect',cardImg(id),'printcard '+((exchanging?exchanges.has(id):selected===id)?'picked':''),'data-id="'+id+'" aria-pressed="'+(exchanging?exchanges.has(id):selected===id)+'"')).join('')+'</div>'+
+  (active?(exchanging?'<div class="actions">'+btn('cancelPass','Cancel')+btn('pass',exchanges.size?'Exchange '+exchanges.size+' card'+(exchanges.size===1?'':'s')+' &amp; pass':'Pass without exchanging','primary')+'</div>':'<div class="actions">'+btn('passOnly','Pass turn','secondary')+btn('exchange','Exchange cards &amp; pass','secondary')+'</div>'):'')+'</section>';
 }
 function drawBoard() {
   const b=state.board,p=state.pending,empty=available(b),all=[...Object.keys(b),...empty];
@@ -187,7 +187,8 @@ function publicReviews(entry){
 function timeline() {
   const pending=state.pending,records=state.learning??[];
   const live=pending?{
-    uid:pending.uid,by:pending.challenge?.by??state.turn,
+    uid:pending.uid,createdAt:pending.startedAt,by:pending.challenge?.by??state.turn,
+    card:DECK[pending.id].name,neighbors:pending.links.map(l=>DECK[l.id].name),
     submitted:pending.challenge?.text??pending.explanation,
     reviews:Object.entries(pending.votes).map(([by,v])=>({
       by:Number(by),at:v.at,choice:Array.isArray(v)?(v.length?'agree':'unsure'):v.choice,reason:v.objection||''
@@ -196,8 +197,14 @@ function timeline() {
   }:null;
   const entries=records.map(record=>record.uid===live?.uid?{...record,reviews:live.reviews}:record);
   if(live&&!records.some(record=>record.uid===live.uid))entries.push(live);
-  if(!entries.length)return '<p class="hint">Answers and results will appear here.</p>';
-  return entries.slice().reverse().map(entry=>{
+  entries.push(...(state.turnEvents??[]));
+  if(!entries.length)return '<p class="hint">Submissions, reviews, exchanges and passes will appear here.</p>';
+  return entries.sort((a,b)=>(b.createdAt??0)-(a.createdAt??0)).map(entry=>{
+    if(entry.kind){
+      const name=state.players[entry.by]?.name||'Player';
+      const text=entry.kind==='exchange'?'exchanged '+entry.count+' card'+(entry.count===1?'':'s')+' and passed':entry.kind==='timeout'?'ran out of time and passed':entry.kind==='skipped'?'had their turn skipped':'passed their turn';
+      return '<article class="move-entry turn-event"><strong>'+esc(name)+'</strong> '+text+'<p class="hint">Round '+entry.round+(entry.kind==='exchange'?' · Random replacements drawn':entry.kind==='timeout'?' · Cards and score kept':' · Cards kept')+'</p></article>';
+    }
     const [label,tone]=entry.verdict?reviewResult(entry.verdict):['Submitted','submitted'];
     const name=state.players[entry.by]?.name||'Player',reason=briefReview(entry);
     const decision=entry.verdict?'<div class="ai-decision '+tone+'"><strong>AI · '+label+'</strong>'+(reason?'<p class="timeline-reason">'+esc(reason)+'</p>':'')+'</div>':'<p class="hint timeline-waiting" role="status">'+esc(entry.waiting)+'</p>';
@@ -236,7 +243,7 @@ function game() {
     app.querySelector('.turnbar').insertAdjacentHTML('beforeend','<time id="turnClock" title="Turn passes at zero"></time>');
     updateTurnClock();
   }
-  if(state.lastTimeout)side.insertAdjacentHTML('beforeend','<p class="hint">Last timeout · '+esc(state.players[state.lastTimeout.by].name)+' passed in round '+state.lastTimeout.round+'.</p>');
+
   if(state.me===0&&state.phase==='play'&&state.turn!==0&&!state.players[state.turn].online)app.querySelector('.turnbar').insertAdjacentHTML('afterend',btn('skipTurn','Skip absent player’s turn','secondary'));
   if(state.learning?.length)app.querySelector('.inplay').insertAdjacentHTML('afterend',learningPanel());
   if(state.phase==='play'&&state.turn===state.me){
@@ -390,6 +397,7 @@ document.addEventListener('click',async e=>{
     case 'cell':cell=b.dataset.pos;chosenLinks=null;render();$('#explain')?.focus();return;
     case 'exchange':exchanging=true;cell=null;selected=null;render();return;
     case 'cancelPass':exchanging=false;exchanges.clear();render();return;
+    case 'passOnly':await move({type:'pass',ids:[]});return;
     case 'pass':await move({type:'pass',ids:[...exchanges]});return;
     case 'play':{
       const [x,y]=cell.split(',').map(Number);

@@ -46,6 +46,13 @@ test('rejection restores hand and pass exchanges selected cards',()=>{
   const s=room(2),before=[...s.players[0].hand];
   play(s);act(s,1,{type:'vote',links:[]});assert.deepEqual(s.players[0].hand,before);assert.equal(s.players[0].score,0);
   const ids=s.players[1].hand.slice(0,3);act(s,1,{type:'pass',ids});assert.equal(s.players[1].hand.length,6);assert.deepEqual(s.discard,ids);assert.equal(s.turn,0);
+  assert.ok(ids.every(id=>!s.players[1].hand.includes(id)));
+  for(let seat=0;seat<2;seat++){
+    const event=view(s,seat).turnEvents.at(-1);
+    assert.equal(event.kind,'exchange');assert.equal(event.count,3);assert.equal(event.by,1);
+    assert.equal(event.ids,undefined);
+  }
+  act(s,0,{type:'pass',ids:[]});assert.equal(s.turnEvents.at(-1).kind,'pass');
 });
 test('supporter, challenger, failed challenge, and single challenge per round',()=>{
   const s=room(2,{support:true,challenge:true});play(s);
@@ -339,6 +346,7 @@ test('turn expires once without taking cards or points and pauses during review'
  assert.equal(syncTurnClock(s,deadline),true);
  assert.equal(s.turn,(who+1)%6);
  assert.deepEqual(s.players[who].hand,hand);
+ assert.equal(view(s,1).turnEvents.at(-1).kind,'timeout');
  assert.equal(s.players[who].score,0);
  play(s);
  assert.equal(syncTurnClock(s,Date.now()+360000),false);
