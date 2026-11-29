@@ -75,7 +75,11 @@ export async function judge(s,who,secret,send=fetch){
 export async function tutorJson(messages,secret,send=fetch,options={}){
   let response;
   try{response=await send('https://api.groq.com/openai/v1/chat/completions',{method:'POST',signal:AbortSignal.timeout(45000),headers:{Authorization:'Bearer '+secret,'Content-Type':'application/json'},body:JSON.stringify({model:'openai/gpt-oss-120b',reasoning_effort:'low',temperature:0,max_completion_tokens:1000,response_format:{type:'json_object'},messages,...options})});}catch{requireThat(false,'Groq could not be reached. Retry or save the appeal.');}
-  requireThat(response.status!==429,'Groq reached its usage limit. Retry later or save the appeal.');
+  if(response.status===429){
+    const delay=Number(response.headers.get('Retry-After'));
+    const wait=Number.isFinite(delay)&&delay>0?' Retry in about '+Math.ceil(delay)+' seconds.':' Retry later.';
+    requireThat(false,'Groq reached its usage limit.'+wait+' No unverified points are awarded. You can also save the appeal.');
+  }
   requireThat(response.ok,'Groq is unavailable. Save the appeal or try again.');
   let ruling;
   try{const body=await response.json();ruling=JSON.parse(body.choices[0].message.content);}catch{}
