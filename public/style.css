@@ -35,3 +35,10 @@ dialog{border:1px solid var(--border);border-radius:16px;color:var(--ink);paddin
 @media(min-width:701px){
   .inplay>aside{position:sticky;align-self:start;top:100px;max-height:calc(100dvh - 116px);overflow:auto;overscroll-behavior:contain}
 }
+
+.invite-content{display:grid;gap:12px}
+.invite-content p{margin:0}
+.invite-qr{justify-self:center}
+.invite-qr img{display:block;width:216px;max-width:100%;height:auto;image-rendering:pixelated}
+.invite-content #inviteURL{font-size:1rem}
+.invite-content #inviteStatus:empty{display:none}

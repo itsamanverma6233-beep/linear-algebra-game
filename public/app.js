@@ -310,9 +310,31 @@ document.addEventListener('change',e=>{
 async function invite() {
   let base=location.origin;
   if(['localhost','127.0.0.1'].includes(location.hostname))try{const r=await fetch('./connection.json');if(r.ok)base=(await r.json()).origin||base;}catch{}
-  const url=base+location.pathname+'?room='+code;
-  try{await navigator.clipboard.writeText(url);notify('Invite link copied. Room '+code+'.');}
-  catch{modal('Invite players','<p>Share this link or ask players to enter room code <b>'+esc(code)+'</b>.</p><input id="inviteURL" aria-label="Invite URL" readonly value="'+esc(url)+'">');$('#inviteURL').select();}
+  const url=new URL(location.pathname,base);
+  url.searchParams.set('room',code);
+  modal('Invite players','<div class="invite-content"><p>Scan the QR code or send the room link to your players.</p><div class="invite-qr" id="inviteQR"></div><p>Room code <strong>'+esc(code)+'</strong></p><label>Room link<input id="inviteURL" type="url" readonly value="'+esc(url.href)+'"></label>'+btn('copyInvite','Copy link','primary')+'<p id="inviteStatus" role="status"></p></div>');
+  const qrPanel=$('#inviteQR');
+  try{
+    const {default:makeQR}=await import('./vendor/qrcode-generator.js');
+    const qr=makeQR(0,'M');
+    qr.addData(url.href);
+    qr.make();
+    const image=new Image();
+    image.alt='QR code to join room '+url.searchParams.get('room');
+    image.src=qr.createDataURL(6,24);
+    qrPanel.replaceChildren(image);
+  }catch{qrPanel.textContent='QR code unavailable. Share the room link below.';}
+}
+async function copyInvite() {
+  const input=$('#inviteURL'),status=$('#inviteStatus');
+  try{
+    await navigator.clipboard.writeText(input.value);
+    status.textContent='Link copied. You can paste it into a message.';
+  }catch{
+    input.focus();
+    input.select();
+    status.textContent='Select Copy to share the highlighted link.';
+  }
 }
 document.addEventListener('click',async e=>{
   const b=e.target.closest('[data-action]');if(!b)return;
@@ -331,6 +353,7 @@ document.addEventListener('click',async e=>{
     case 'module':lib=+b.dataset.i;search='';page='library';render();return;
     case 'inspect':inspect(id);return;
     case 'invite':await invite();return;
+    case 'copyInvite':await copyInvite();return;
     case 'start':await move({type:'start',options:opts});return;
     case 'select':
       if(exchanging){if(exchanges.has(id))exchanges.delete(id);else exchanges.add(id);}
