@@ -229,3 +229,18 @@ test('AI outage saves the pending move and a retry can finish without losing cha
  const uid=d.state.pending.uid;d=await send(1,{type:'vote',choice:'agree',links:d.state.pending.links.map(l=>l.pos),submissionId:uid,revision:d.revision});assert.ok(d.state.pending.aiError);assert.equal(d.state.players[0].score,0);
  fail=false;d=await send(1,{type:'referee',submissionId:uid,revision:d.revision});assert.equal(d.status,200);assert.equal(d.state.phase,'play');assert.equal(d.state.learning[0].unavailable,true);
 });
+
+import {teachConnection} from './referee.js';
+test('teaching gets a second accuracy audit and preserves existing follow-up questions',async()=>{
+ const p={id:0,links:[{id:1}],explanation:'A claim.',practiceQuestion:'Which variable is free?'};
+ let calls=0;const lesson={explanation:'Pivots are always 1.',example:'Example.',question:p.practiceQuestion,solution:'x2 is free.'};
+ const answer=await teachConnection(p,{reason:'Checked.'},'test',async messages=>{calls++;if(calls===2){assert.ok(messages[0].content.includes('NONZERO'));return {...lesson,explanation:'Echelon pivots are nonzero; reduced echelon pivots are 1.'};}return lesson;});
+ assert.equal(calls,2);assert.ok(answer.explanation.includes('nonzero'));assert.equal(answer.question,p.practiceQuestion);
+ await assert.rejects(teachConnection(p,{reason:'Checked.'},'test',async()=>({...lesson,question:'An unrelated replacement question?'})),/follow-up changed/);
+});
+test('an incomplete AI review retries once and never awards approval from missing checks',async()=>{
+ const p={id:0,links:[{id:1}],explanation:'Example explanation.',objections:[]};let calls=0;
+ const result=await assessExplanation(p,'test',async messages=>{calls++;if(calls===1)return {reason:'Incomplete.'};assert.ok(messages.at(-1).content.includes('exactly 1 connection'));return {reason:'The required explanation is missing.',connections:[{index:0,status:'missing',reason:'No sufficient explanation.'}],objections:[]};});
+ assert.equal(result.verdict,'incorrect');assert.equal(calls,2);
+ calls=0;await assert.rejects(assessExplanation(p,'test',async()=>{calls++;return {reason:'Still incomplete.'};}),/every connection/);assert.equal(calls,2);
+});

@@ -42,7 +42,7 @@ export async function api(request,db,secret,services={}) {
       if(retry)row=await read();const s=JSON.parse(row.data);
       if(a.type==='join')joinRoom(s,a.name,token);
       const me=meOf(s);if(me<0)return json({error:'Join this table first.'},403);
-      const mergeable=['join','heartbeat','chat','practice','revealPractice'].includes(a.type)||(['vote','skipReviewer','referee'].includes(a.type)&&a.submissionId&&a.submissionId===s.pending?.uid);
+      const mergeable=['join','heartbeat','chat','practice','revealPractice','retryLesson'].includes(a.type)||(['vote','skipReviewer','referee'].includes(a.type)&&a.submissionId&&a.submissionId===s.pending?.uid);
       if(!mergeable&&a.revision!==row.revision)return json({error:'The table changed. Review the latest move and try again.'},409);
       if(a.submissionId&&a.submissionId!==s.pending?.uid&&['vote','skipReviewer','referee','support','challenge','revise','worked','defer'].includes(a.type))return json({error:'That submission has finished or changed. Review the current move.'},409);
       s.players[me].lastSeen=Date.now();
@@ -55,19 +55,19 @@ export async function api(request,db,secret,services={}) {
         requireThat(!s.pending.ruling,'This review is complete. Save an unresolved appeal for reference review.');
         if(!s.pending.reviewJob||s.pending.reviewJob.expires<Date.now()){delete s.pending.reviewJob;s.pending.stage='checking';delete s.pending.aiError;}
       }else if(a.type==='retryLesson'){
-        const lesson=s.learning?.find(l=>l.uid===a.lessonId);requireThat(lesson?.unavailable,'This lesson is already available.');
+        const lesson=s.learning?.find(l=>l.uid===a.lessonId);requireThat(lesson,'This lesson is unavailable.');
         // Generate once, then merge by lesson identity below, independently of turns.
-        const draft={id:lesson.cardId??DECK.findIndex(c=>c.name===lesson.card),links:lesson.neighbors.map((name,i)=>({id:lesson.neighborIds?.[i]??DECK.findIndex(c=>c.name===name)})),explanation:lesson.submitted};
+        const draft={practiceQuestion:lesson.question,id:lesson.cardId??DECK.findIndex(c=>c.name===lesson.card),links:lesson.neighbors.map((name,i)=>({id:lesson.neighborIds?.[i]??DECK.findIndex(c=>c.name===name)})),explanation:lesson.submitted};
         const teaching=await (services.teach??teachConnection)(draft,lesson,secret);
         let saved=false;
-        for(let attempt=0;attempt<16;attempt++){const latest=await read(),current=JSON.parse(latest.data),target=current.learning?.find(l=>l.uid===a.lessonId);requireThat(target,'Lesson unavailable.');Object.assign(target,teaching,{unavailable:false});if((await write(current,latest.revision)).meta.changes){saved=true;break;}}
+        for(let attempt=0;attempt<16;attempt++){const latest=await read(),current=JSON.parse(latest.data),target=current.learning?.find(l=>l.uid===a.lessonId);requireThat(target,'Lesson unavailable.');requireThat(!target.question||target.question===teaching.question,'The follow-up must stay unchanged during a recheck.');Object.assign(target,teaching,{unavailable:false});if((await write(current,latest.revision)).meta.changes){saved=true;break;}}
         requireThat(saved,'The table is busy. Retry the lesson.');return respond(await read());
       }else if(a.type==='hint')await giveHint(s,me,secret);
       else if(s.solo&&!['practice','revealPractice','skipReviewer','skipTurn'].includes(a.type))await soloStep(s,a,secret);
       else act(s,me,a);
       const p=s.pending;
       if(s.phase==='review'&&p&&['checking','dispute'].includes(p.stage)&&!p.ruling&&!p.aiError&&(!p.reviewJob||p.reviewJob.expires<Date.now())){
-        p.uid??=crypto.randomUUID();p.stage='checking';p.reviewJob={id:crypto.randomUUID(),expires:Date.now()+180000};
+        p.uid??=crypto.randomUUID();p.stage='checking';p.reviewJob={id:crypto.randomUUID(),expires:Date.now()+240000};
         job={uid:p.uid,id:p.reviewJob.id,p:structuredClone(p)};
         s.log.push('AI review started · checking the submitted explanation and every objection.');
       }
