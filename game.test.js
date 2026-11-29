@@ -172,3 +172,60 @@ test('referee audits approvals, preserves literal evidence, and leaves conflicts
  calls=0;
  assert.equal((await assessExplanation(pending,'test',async()=>{calls++;return {...response,connections:[{...response.connections[0],status:'false'}]};})).verdict,'incorrect');assert.equal(calls,1);
 });
+
+test('private review choices remain hidden in the timeline until all reviews finish',()=>{
+ const s=room(3,{fair:true});s.aiRequired=true;play(s);
+ act(s,1,{type:'vote',choice:'disagree',text:'The dimensions do not match.',links:[]});
+ const v=view(s,2);assert.deepEqual(v.pending.votes,{1:true});
+ assert.ok(!JSON.stringify(v.log).includes('dimensions'));assert.ok(!JSON.stringify(v.log).includes('disagreed'));
+ act(s,2,{type:'vote',choice:'agree',links:s.pending.links.map(l=>l.pos)});
+ assert.equal(s.pending.stage,'checking');assert.equal(s.players[0].score,0);
+ assert.deepEqual(s.pending.objections,['The dimensions do not match.']);
+});
+test('absent reviewers require a timeout and only the host can skip them',()=>{
+ const s=room(3,{fair:true});s.aiRequired=true;play(s);s.players[1].lastSeen=Date.now();
+ assert.throws(()=>act(s,0,{type:'skipReviewer',player:1}),/Allow two minutes/);
+ s.players[1].lastSeen=Date.now()-100000;
+ assert.throws(()=>act(s,2,{type:'skipReviewer',player:1}),/outstanding reviewer/);
+ act(s,0,{type:'skipReviewer',player:1});assert.equal(s.pending.votes[1].choice,'unsure');
+ act(s,2,{type:'vote',choice:'unsure',links:[]});assert.equal(s.pending.stage,'checking');
+});
+test('practice solutions and attempts stay private; full history exceeds 30 events',()=>{
+ const s=room(2);s.learning=[{uid:'lesson',question:'What is rank?',solution:'Dimension of the column space.',attempts:{},revealed:{}}];
+ assert.equal(view(s,0).learning[0].solution,undefined);
+ act(s,0,{type:'practice',lessonId:'lesson',text:'Number of independent columns.'});
+ assert.ok(view(s,0).learning[0].solution);assert.equal(view(s,1).learning[0].attempt,undefined);assert.equal(view(s,1).learning[0].solution,undefined);
+ for(let i=0;i<40;i++)act(s,s.turn,{type:'pass',ids:[]});assert.equal(s.log.length,40);
+});
+test('API merges simultaneous votes and chat during AI work, grades unanimous answers, and deduplicates review jobs',async()=>{
+ const sqlite=new DatabaseSync(':memory:');sqlite.exec(readFileSync(new URL('./drizzle/0000_game_rooms.sql',import.meta.url),'utf8'));
+ const db={prepare:s=>({bind:(...args)=>({first:()=>sqlite.prepare(s).get(...args),run:()=>({meta:sqlite.prepare(s).run(...args)})})})};
+ let release,started;const gate=new Promise(r=>release=r),began=new Promise(r=>started=r);let calls=0;
+ const services={assess:async()=>{calls++;started();await gate;return {verdict:'incorrect',reason:'The submitted claim is false.'};},teach:async()=>({explanation:'Corrected explanation.',example:'A worked example.',question:'Try this follow-up.',solution:'Worked solution.'})};
+ const send=async(i,a)=>{const r=await api(new Request('http://table/api/ABCDEF',{method:a?'POST':'GET',headers:{Authorization:'Bearer '+String(i+1).repeat(48)},body:a?JSON.stringify(a):undefined}),db,'test',services);return {status:r.status,...await r.json()};};
+ let data=await send(0,{type:'create',name:'Host'});for(let i=1;i<6;i++)data=await send(i,{type:'join',name:'Seat '+i});
+ data=await send(0,{type:'start',options:{...data.state.options,fair:true},revision:data.revision});
+ data=await send(0,{type:'play',id:data.state.hand[0],x:1,y:0,text:'Every matrix is invertible.',revision:data.revision});
+ const submissionId=data.state.pending.uid,revision=data.revision,links=data.state.pending.links.map(l=>l.pos);
+ const votes=Array.from({length:5},(_,i)=>send(i+1,{type:'vote',choice:'agree',links,submissionId,revision}));
+ await began;
+ let during=await send(0);assert.equal(during.state.pending.stage,'checking');assert.equal(during.state.players[0].score,0);
+ const chat=await send(1,{type:'chat',text:'Discussing while the AI works.',revision});assert.equal(chat.status,200);
+ const duplicate=await send(0,{type:'referee',submissionId,revision});assert.equal(duplicate.status,200);assert.equal(calls,1);
+ release();const results=await Promise.all(votes);assert.ok(results.every(r=>r.status===200));
+ data=await send(0);assert.equal(data.state.phase,'play');assert.equal(data.state.players[0].score,0);assert.ok(data.state.chat.some(m=>m.text.includes('Discussing')));
+ assert.equal(data.state.learning.length,1);assert.equal(data.state.learning[0].solution,undefined);assert.equal(calls,1);
+ const old=await send(1,{type:'vote',choice:'agree',links,submissionId,revision});assert.equal(old.status,409);
+ const lessonId=data.state.learning[0].uid;
+ assert.equal((await send(0,{type:'practice',lessonId,text:'My answer.',revision:1})).status,200);
+ assert.equal((await send(0)).state.learning[0].solution,'Worked solution.');assert.equal((await send(1)).state.learning[0].solution,undefined);
+});
+test('AI outage saves the pending move and a retry can finish without losing chat',async()=>{
+ const sqlite=new DatabaseSync(':memory:');sqlite.exec(readFileSync(new URL('./drizzle/0000_game_rooms.sql',import.meta.url),'utf8'));
+ const db={prepare:s=>({bind:(...args)=>({first:()=>sqlite.prepare(s).get(...args),run:()=>({meta:sqlite.prepare(s).run(...args)})})})};
+ let fail=true;const services={assess:async()=>{if(fail)throw Error('outage');return {verdict:'verified',reason:'Checked.'};},teach:async()=>{throw Error('teaching temporarily down');}};
+ const send=async(i,a)=>{const r=await api(new Request('http://table/api/ABCDEF',{method:a?'POST':'GET',headers:{Authorization:'Bearer '+String(i+1).repeat(48)},body:a?JSON.stringify(a):undefined}),db,'test',services);return {status:r.status,...await r.json()};};
+ let d=await send(0,{type:'create',name:'Host'});d=await send(1,{type:'join',name:'Guest'});d=await send(0,{type:'start',options:{...d.state.options,fair:true},revision:d.revision});d=await send(0,{type:'play',id:d.state.hand[0],x:1,y:0,text:'Sample explanation.',revision:d.revision});
+ const uid=d.state.pending.uid;d=await send(1,{type:'vote',choice:'agree',links:d.state.pending.links.map(l=>l.pos),submissionId:uid,revision:d.revision});assert.ok(d.state.pending.aiError);assert.equal(d.state.players[0].score,0);
+ fail=false;d=await send(1,{type:'referee',submissionId:uid,revision:d.revision});assert.equal(d.status,200);assert.equal(d.state.phase,'play');assert.equal(d.state.learning[0].unavailable,true);
+});

@@ -20,6 +20,8 @@ const dot=i=>'<span class="modicon" style="--c:'+color[i]+'">'+symbols[i]+'</spa
 const cardImg=(id)=>'<img draggable="false" src="./cards/'+id+'.webp" alt="'+esc(DECK[id].name+', '+DECK[id].points+' points, '+DECK[id].code)+'">';
 const args=new URLSearchParams(location.search);
 let code=(args.get('room')||'').toUpperCase().slice(0,6),token='',state=null,revision=0,mode=code?'join':'create',page='play',busy=false,polling=false,lib=-1,search='',lastNotice;
+let practiceDrafts={},selectedLessonId='',presenceAt=0;
+const revisionPaths={custom:{name:'Choose your own topics'},systems:{name:'Systems, rank & independence',modules:[0,1,2,4],route:'Equations → column combinations → pivots → rank → independence → basis'},matrices:{name:'Invertibility & eigenvalues',modules:[0,3,5,7],route:'Matrix operations → determinant → invertibility → eigenvectors → diagonalization'},geometry:{name:'Projections & least squares',modules:[0,2,4,6],route:'Span → orthogonality → projections → normal equations → least squares'}};
 let cheatQuery='',cheatModule=-1;
 let name='',selected=null,cell=null,exchanging=false,exchanges=new Set(),explanation='',chosenLinks=null,reviewLinks=null,chat='',opts=null,reviewDraft='',responseType='',lastUpdate='',boardPosition=null;
 function getSaved(k) {try{return localStorage.getItem('vt:'+k)||'';}catch{return '';}}
@@ -33,7 +35,7 @@ function modal(title,html) {
   if(!dialog.open)dialog.showModal();
 }
 function guide() {
-  modal('How to play',`<div class="prose"><h3>Set up the table</h3><p>Select Solo with AI to practice with a tutor, or invite 2–6 players for multiplayer. The host chooses modules, a target of 30 or 50 points, and who goes first. Traditionally, the player who last touched a linear algebra book starts, or the youngest starts. Each player gets six private cards. One card starts the grid.</p><h3>Play and explain</h3><p>Choose a card and an empty space touching a card horizontally or vertically. Explain its connection to every card along the unbroken row and column through that space. Other players can ask questions in the table discussion.</p><h3>Review and score</h3><p>With Fair review, votes stay hidden. Agree, disagree with a reason, or choose Unsure. An objection or an entirely unsure table opens hints and one revision. A continued dispute can go to the referee or a saved appeal. Each player has three optional hints at a cost of one point each. Solo difficulty sets two to five hints. Ties and objections go directly to the AI referee. Module definitions preserve points, and revealing worked module examples halves positive points, rounded up. In classic Strict mode, everyone else must accept the whole explanation. Add the values of the placed card and each connected card once. On each touching side of the new card, filled pips add one each and hollow pips subtract one each. An accepted card stays on the board and you draw a replacement if available. A declined card returns to your hand and your turn ends.</p><h3>Pass or exchange</h3><p>Pass with zero or more cards selected. Draw as many replacements as you discarded. This edition reshuffles discards when the draw pile runs out.</p><h3>Finish the round</h3><p>When anyone reaches the target, everyone finishes that round. Highest score wins. Tied leaders are ranked by who first reached the target. If all hands run out first, the highest score wins.</p><h3>Variants and optional rules</h3><p><b>Adjacent</b> reviews immediate neighbors individually. <b>Flexible</b> lets the player choose which neighbors to explain. Both score the new card and unanimously accepted connections when at least one connection succeeds.</p><p><b>Supporter</b> lets another player add to the explanation and earn 2 points if it succeeds. <b>Challenger</b> lets one player per round offer an alternative for the points. The other players judge it. If declined, they return to the original explanation. For team play, share a seat and use a team name.</p></div>`);
+  modal('How to play',`<div class="prose"><h3>Set up the table</h3><p>Select Solo with AI to practice with a tutor, or invite 2–6 players for multiplayer. The host chooses modules, a target of 30 or 50 points, and who goes first. Traditionally, the player who last touched a linear algebra book starts, or the youngest starts. Each player gets six private cards. One card starts the grid.</p><h3>Play and explain</h3><p>Choose a card and an empty space touching a card horizontally or vertically. Explain its connection to every card along the unbroken row and column through that space. Other players can ask questions in the table discussion.</p><h3>Review and score</h3><p>Every submitted answer goes to the AI referee after the table reviews it, including unanimous approvals. In Fair review, individual choices and objections stay private until all reviews are in. Disagree with a mathematical reason or counterexample, or choose Unsure. AI checks the literal explanation and every connection; an accepted card stays on the board and a declined card returns to the hand. An uncertain result stays unresolved without points and can be saved for reference review. AI can make mistakes, so consult a textbook or instructor for unresolved questions.</p><p>The learning panel shows a corrected connection, worked example and a private follow-up question for every player. Follow-up practice does not change scores. Try an answer before comparing it with the worked solution. Revision focus presets select related deck modules; manual choices remain available.</p><p>Each player has limited optional hints costing one point. Module examples shown during a dispute halve positive move points, rounded up. The host may skip an unanswered review after two minutes, or after 90 seconds of inactivity. A skipped review counts as Unsure; the AI still checks the answer. Move timeline and downloadable match revision notes retain this match’s new events.</p><h3>Pass or exchange</h3><p>Pass with zero or more cards selected. Draw as many replacements as you discarded. This edition reshuffles discards when the draw pile runs out.</p><h3>Finish the round</h3><p>When anyone reaches the target, everyone finishes that round. Highest score wins. Tied leaders are ranked by who first reached the target. If all hands run out first, the highest score wins.</p><h3>Variants and optional rules</h3><p><b>Adjacent</b> reviews immediate neighbors individually. <b>Flexible</b> lets the player choose which neighbors to explain. Both score the new card and unanimously accepted connections when at least one connection succeeds.</p><p><b>Supporter</b> lets another player add to the explanation and earn 2 points if it succeeds. <b>Challenger</b> lets one player per round offer an alternative for the points. The other players judge it. If declined, they return to the original explanation. For team play, share a seat and use a team name.</p></div>`);
 }
 function credits() {
   modal('Credits & license','<div class="prose"><p>The <i>Linear Algebra Card Game</i> was designed by Martijn Boussé, Monica Salvioli, Philippe Dreesen, Max Sondag, Marieke Musegaas and Ralf Peeters at Maastricht University. Original graphic design and artwork by Henrique Athayde.</p><p>Vector Table adapts the 2026 print game for online play. The original cards, rules and this adaptation are shared under <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener">CC BY-NC-SA 4.0</a>.</p><p><a href="https://www.linearalgebragame.eu/" target="_blank" rel="noopener">Original game website</a></p></div>');
@@ -81,14 +83,14 @@ function roomTop(title) {
   return '<div class="roomhead"><div><span class="smallcap">Room '+esc(state.code)+'</span><h1>'+esc(title)+'</h1></div>'+btn('invite',icon('link')+' Invite players')+'</div>';
 }
 function seats() {
-  return '<div class="seats">'+state.players.map((p,i)=>'<div class="seat '+(state.phase!=='lobby'&&state.turn===i?'current':'')+'"><span class="avatar" style="--c:'+color[i]+'">'+esc(p.name.slice(0,1).toUpperCase())+'</span><span><strong>'+esc(p.name)+'</strong><small>'+(i===state.me?'You':'Player '+(i+1))+(i===0?' · Host':'')+'</small></span><b>'+(state.phase==='lobby'?'':p.score+' pts')+'</b></div>').join('')+'</div>';
+  return '<div class="seats">'+state.players.map((p,i)=>'<div class="seat '+(state.phase!=='lobby'&&state.turn===i?'current':'')+'"><span class="avatar" style="--c:'+color[i]+'">'+esc(p.name.slice(0,1).toUpperCase())+'</span><span><strong>'+esc(p.name)+'</strong><small>'+(state.phase!=='lobby'?(p.online?'Online · ':'Away · '):'')+(i===state.me?'You':'Player '+(i+1))+(i===0?' · Host':'')+'</small></span><b>'+(state.phase==='lobby'?'':p.score+' pts')+'</b></div>').join('')+'</div>';
 }
 function lobby() {
   const host=state.me===0;opts??=structuredClone(state.options);
   const n=state.players.length, deck=DECK.filter(c=>opts.modules.includes(c.module)).length;
   app.innerHTML=roomTop('Waiting room')+'<div class="gamecolumns"><section class="panel"><div class="sectionheading"><span class="sectionicon">'+icon('players')+'</span><h2>Players</h2><span class="badge">'+n+' / 6</span></div>'+seats()+'<div class="roomcode"><small>ROOM CODE</small><strong>'+esc(state.code)+'</strong>'+btn('invite','Copy invite link')+'</div></section><section class="panel"><h2>Table settings</h2>'+
-  (host?`<div class="settings"><div class="filters"><label>Point target<select id="target"><option value="30">30 · Standard</option><option value="50">50 · Long game</option></select></label><label>Connections<select id="gameMode">${['strict','adjacent','flexible'].map(m=>'<option value="'+m+'">'+m[0].toUpperCase()+m.slice(1)+'</option>').join('')}</select></label></div><label>Starting player<select id="first">${state.players.map((p,i)=>'<option value="'+i+'">'+esc(p.name)+'</option>').join('')}</select></label><fieldset><legend>Deck modules</legend><div class="checkgrid">${MODULES.map((m,i)=>'<label><input type="checkbox" data-module="'+i+'" '+(opts.modules.includes(i)?'checked':'')+'>'+esc(m)+'</label>').join('')}</div></fieldset><fieldset><legend>Game options</legend><div class="checkgrid"><label><input type="checkbox" id="fair" ${opts.fair!==false?'checked':''}>Fair review</label><label><input type="checkbox" id="coop" ${opts.coop?'checked':''}>Cooperative goal</label></div><div class="checkgrid"><label><input type="checkbox" id="support" ${opts.support?'checked':''}>Supporter</label><label><input type="checkbox" id="challenge" ${opts.challenge?'checked':''}>Challenger</label></div></fieldset>${btn('start','Deal the cards','primary full',n<2||deck<n*6+1?'disabled':'')}<p class="hint">${n<2?'Waiting for another player to join.':deck<n*6+1?'Add modules for a deck of at least '+(6*n+1)+' cards.':deck+' cards selected · Six cards per player'}</p></div>`:'<p class="subtext">The host will choose the modules and deal the cards when everyone is ready.</p>')+'</section></div>';
-  if(host){$('#target').value=opts.target;$('#gameMode').value=opts.mode;$('#first').value=opts.first;}
+  (host?`<div class="settings"><div class="filters"><label>Point target<select id="target"><option value="30">30 · Standard</option><option value="50">50 · Long game</option></select></label><label>Connections<select id="gameMode">${['strict','adjacent','flexible'].map(m=>'<option value="'+m+'">'+m[0].toUpperCase()+m.slice(1)+'</option>').join('')}</select></label></div><label>Revision focus<select id="revisionPath">${Object.entries(revisionPaths).map(([id,p])=>'<option value="'+id+'">'+p.name+'</option>').join('')}</select></label><p class="hint">${revisionPaths[opts.revisionPath]?.route||'Choose the deck modules below. Every answer is checked by AI before points are awarded.'}</p><label>Starting player<select id="first">${state.players.map((p,i)=>'<option value="'+i+'">'+esc(p.name)+'</option>').join('')}</select></label><fieldset><legend>Deck modules</legend><div class="checkgrid">${MODULES.map((m,i)=>'<label><input type="checkbox" data-module="'+i+'" '+(opts.modules.includes(i)?'checked':'')+'>'+esc(m)+'</label>').join('')}</div></fieldset><fieldset><legend>Game options</legend><div class="checkgrid"><label><input type="checkbox" id="fair" ${opts.fair!==false?'checked':''}>Fair review</label><label><input type="checkbox" id="coop" ${opts.coop?'checked':''}>Cooperative goal</label></div><div class="checkgrid"><label><input type="checkbox" id="support" ${opts.support?'checked':''}>Supporter</label><label><input type="checkbox" id="challenge" ${opts.challenge?'checked':''}>Challenger</label></div></fieldset>${btn('start','Deal the cards','primary full',n<2||deck<n*6+1?'disabled':'')}<p class="hint">${n<2?'Waiting for another player to join.':deck<n*6+1?'Add modules for a deck of at least '+(6*n+1)+' cards.':deck+' cards selected · Six cards per player'}</p></div>`:'<p class="subtext">The host will choose the modules and deal the cards when everyone is ready.</p>')+'</section></div>';
+  if(host){$('#revisionPath').value=opts.revisionPath||'custom';$('#target').value=opts.target;$('#gameMode').value=opts.mode;$('#first').value=opts.first;}
 }
 function hand() {
   const active=state.phase==='play'&&state.turn===state.me;
@@ -121,6 +123,7 @@ function review() {
   if(state.solo&&state.turn===0){
     return '<section class="panel review-panel"><h2>Tutor review</h2><blockquote>'+esc(p.explanation)+'</blockquote>'+(p.stage?'<p>'+esc(state.feedback)+'</p><p>'+lessons[DECK[p.id].module][1]+'</p>'+btn('revise','Try a revised explanation','primary'):btn('soloNext','Get tutor feedback','primary'))+btn('soloSkip','Withdraw card')+'</section>';
   }
+  if(p.stage==='checking'){return '<section class="panel review-panel" role="status"><h2>AI is checking this answer</h2><p class="subtext">Checking the explanation, every claimed connection and all objections. Points are pending. You can continue discussing the question.</p><blockquote>'+esc(p.challenge?.text??p.explanation)+'</blockquote>'+(p.reviewJob?.expires<Date.now()?btn('referee','Resume interrupted review','primary'):'<p class="hint">The result and learning example will appear for everyone.</p>')+'</section>';}
   if(p.stage){
     const ids=[p.id,...p.links.map(l=>l.id)],modules=[...new Set(ids.map(id=>DECK[id].module))];
     return '<section class="panel learning review-panel"><h2>'+(p.stage==='learn'?'Learn together':'Resolve the dispute')+'</h2><p>'+esc(DECK[p.id].name)+' with '+p.links.map(l=>esc(DECK[l.id].name)).join(', ')+'</p><blockquote>'+esc(p.challenge?.text??p.explanation)+'</blockquote>'+
@@ -139,7 +142,8 @@ function review() {
   return '<section class="panel review-panel"><div class="sectionheading"><h2>Review the connection</h2><span class="badge">'+points(p.id,p.links)+' possible pts</span></div><p><b>'+esc(state.players[state.turn].name)+'</b> played <b>'+esc(DECK[p.id].name)+'</b>.</p><blockquote>'+esc(p.explanation)+'</blockquote>'+(extras?'<p><b>'+esc(state.players[extras.by].name)+'</b> '+(p.challenge?'challenges':'supports')+' this explanation.</p><blockquote>'+esc(extras.text)+'</blockquote>':'')+
   linkList(p.links,canVote&&state.options.mode!=='strict'?'review':'',reviewLinks)+
   (canVote?'<div class="actions">'+btn('approve',state.options.mode==='strict'?'Accept explanation':'Accept selected connections','primary')+btn('reject',state.options.fair?'Disagree':'Decline')+(state.options.fair?btn('unsure','Unsure'):'')+'</div>':'')+
-  '<p class="hint">'+(voted?'Your vote is recorded. ':'')+Object.keys(p.votes).length+' of '+(state.players.length-1)+' reviews received.</p>'+
+  '<p class="hint">Every answer is checked by AI after the reviews. '+(voted?'Your vote is recorded. ':'')+Object.keys(p.votes).length+' of '+(state.players.length-1)+' reviews received.</p>'+
+  (state.me===0?state.players.map((player,i)=>i!==presenter&&!Object.hasOwn(p.votes,i)&&(!player.online||Date.now()-(p.startedAt??Date.now())>120000)?btn('skipReviewer','Skip '+esc(player.name)+'’s review','textbtn','data-player="'+i+'"'):'').join(''):'')+
   (state.me!==state.turn&&!extras?'<div class="actions">'+(state.options.support?btn('support','Support explanation','textbtn'):'')+(state.options.challenge&&!state.challengeUsed?btn('challenge','Challenge explanation','textbtn'):'')+'</div>':'')+
   (responseType?'<label>Your '+responseType+' explanation<textarea id="response" maxlength="1200">'+esc(reviewDraft)+'</textarea></label><div class="actions">'+btn('submitResponse','Submit '+responseType,'primary')+btn('cancelResponse','Cancel')+'</div>':'')+'</section>';
 }
@@ -147,6 +151,9 @@ function game() {
   const over=['settle','over'].includes(state.phase),turn=state.players[state.turn];
   app.innerHTML=roomTop(over?'Final scores':'Round '+state.round)+'<section class="score-strip panel" aria-label="Scoreboard"><h2>Scoreboard</h2>'+seats()+'</section><div class="gamecolumns inplay"><div class="flow">'+(over?'<section class="winner"><span class="smallcap">Game complete</span><h2>'+(state.phase==='settle'?'Pending final review':state.options.coop?'Team total · '+state.players.reduce((n,p)=>n+p.score,0)+' / '+state.options.target:esc(state.winners.map(i=>state.players[i].name).join(' & '))+(state.winners.length===1?' wins!':' share the win!'))+'</h2>'+btn('new','Create another room')+'</section>':'<div class="turnbar"><b>'+esc(state.phase==='review'?'Table review':state.me===state.turn?'Your turn':turn.name+'’s turn')+'</b><span>'+state.options.mode+' · '+state.options.target+' pts'+(state.finishing?' · Final round':'')+'</span></div>')+drawBoard()+(over?'':state.phase==='review'?review()+hand():hand()+placement())+'</div><aside class="flow"><details class="panel compact-panel" data-panel="discussion"><summary>Table discussion</summary><div class="messages">'+(state.chat.length?state.chat.map(m=>'<p><b>'+esc(state.players[m.who].name)+'</b> '+esc(m.text)+'</p>').join(''):'<p class="hint">Ask a question or discuss a connection.</p>')+'</div><form id="chatForm"><input aria-label="Table message" id="chat" maxlength="500" placeholder="Message the table" value="'+esc(chat)+'"><button class="secondary">Send</button></form></details>'+'</aside></div>';
   const side=app.querySelector('aside'),recent=state.discoveries?.at(-1);
+  if(state.me===0&&state.phase==='play'&&state.turn!==0&&!state.players[state.turn].online)app.querySelector('.turnbar').insertAdjacentHTML('afterend',btn('skipTurn','Skip absent player’s turn','secondary'));
+  if(state.learning?.length)side.insertAdjacentHTML('afterbegin',learningPanel());
+  side.insertAdjacentHTML('beforeend',btn('downloadRevision','Download match revision notes','secondary'));
   if(state.phase==='play'&&state.turn===state.me){
     const handPanel=app.querySelector('.hand')?.closest('section');
     handPanel?.insertAdjacentHTML('beforeend',btn('hint','Get a hint · −1 point · '+state.hintsLeft+' left','secondary',state.hintsLeft?'':'disabled')+(state.hint?'<div class="hintcard"><b>'+esc(DECK[state.hint.id].name)+' · space ('+state.hint.x+', '+state.hint.y+')</b><p>'+esc(state.hint.text)+'</p></div>':''));
@@ -170,6 +177,18 @@ function game() {
   const sc=$('#boardscroll');if(sc){sc.scrollLeft=boardPosition?.[0]??(sc.scrollWidth-sc.clientWidth)/2;sc.scrollTop=boardPosition?.[1]??(sc.scrollHeight-sc.clientHeight)/2;sc.onscroll=()=>{boardPosition=[sc.scrollLeft,sc.scrollTop];};}
   const msgs=$('.messages');if(msgs)msgs.scrollTop=msgs.scrollHeight;
 }
+function learningPanel() {
+  const records=state.learning,lesson=records.find(l=>l.uid===selectedLessonId)||records.at(-1);
+  const options=records.slice().reverse().map((l,i)=>'<option value="'+l.uid+'" '+(l.uid===lesson.uid?'selected':'')+'>'+esc(l.card)+' · '+esc(l.verdict)+'</option>').join('');
+  const tone=lesson.verdict==='verified'?'accepted':lesson.verdict==='incorrect'?'declined':'pending';
+  return '<section class="panel lesson-panel"><h2>Learn from this connection</h2><label>Review a move<select id="lessonSelect">'+options+'</select></label><p class="lesson-status '+tone+'">'+(lesson.verdict==='verified'?'Answer accepted':lesson.verdict==='incorrect'?'Answer declined':'Needs reference review')+'</p><p><b>'+esc(lesson.card)+'</b> with '+lesson.neighbors.map(esc).join(', ')+'</p><details data-panel="assessment"><summary>Submitted answer &amp; AI assessment</summary><blockquote>'+esc(lesson.submitted)+'</blockquote><p>'+esc(lesson.reason)+'</p></details>'+(lesson.unavailable?'<p>The verdict is saved. The learning example is temporarily unavailable.</p>'+btn('retryLesson','Retry learning example','secondary','data-lesson="'+lesson.uid+'"'):'<h3>The correct connection</h3><p>'+esc(lesson.explanation)+'</p><h3>Worked example</h3><blockquote>'+esc(lesson.example)+'</blockquote><h3>Everyone tries</h3><p>'+esc(lesson.question)+'</p><p class="hint">'+lesson.answeredCount+' of '+(state.solo?1:state.players.length)+' players have submitted. Your answer is private. This practice does not change scores.</p><label>Your follow-up answer<textarea id="practiceAnswer" data-lesson="'+lesson.uid+'" maxlength="1200" placeholder="Try it before revealing the worked solution">'+esc(practiceDrafts[lesson.uid]??lesson.attempt?.text??'')+'</textarea></label><div class="actions">'+btn('practice','Submit &amp; compare','primary','data-lesson="'+lesson.uid+'"')+btn('revealPractice','Show worked solution','secondary','data-lesson="'+lesson.uid+'"')+'</div>'+(lesson.solution?'<details open><summary>Worked solution · compare your reasoning</summary><blockquote>'+esc(lesson.solution)+'</blockquote><p class="hint">Check your assumptions, steps and result. You can revise your answer and submit again.</p></details>':''))+'</section>';
+}
+function downloadRevision() {
+  const lines=['Vector Table · Match revision notes','Room '+state.code,'Revision focus: '+(revisionPaths[state.options.revisionPath]?.name||'Custom topics'),''];
+  for(const l of state.learning??[])lines.push(l.card+' ↔ '+l.neighbors.join(', '),l.verdict.toUpperCase(),'Submitted: '+l.submitted,'Assessment: '+l.reason,'Connection: '+(l.explanation||'Lesson unavailable'),'Example: '+(l.example||''),'Follow-up: '+(l.question||''),'Your answer: '+(l.attempt?.text||'Not attempted'),'Worked solution: '+(l.solution||'Try or reveal this question in the game to include its solution.'),'');
+  lines.push('COMPLETE MOVE TIMELINE',...state.log);
+  const url=URL.createObjectURL(new Blob([lines.join('\n')],{type:'text/plain;charset=utf-8'})),link=document.createElement('a');link.href=url;link.download='VectorTable-'+state.code+'-revision.txt';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
 function timeline() {
   const latest=state.discoveries?.at(-1);
   const connection=latest?'<p class="accepted"><strong>Latest accepted connection</strong><br>'+esc(DECK[latest.id].name)+' · '+latest.total+' pts<br>'+esc(latest.text)+'</p>':'';
@@ -180,12 +199,16 @@ function timeline() {
 }
 function render() {
   const openPanels=[...app.querySelectorAll('details[data-panel][open]')].map(el=>el.dataset.panel);
+  const listScroll=app.querySelector('.timeline-list')?.scrollTop;
+  const handScroll=app.querySelector('.hand')?.scrollLeft;
   const prev=document.activeElement,focusId=prev?.id;
   let start,end;try{start=prev.selectionStart;end=prev.selectionEnd;}catch{}
   $('#cheatnav').classList.toggle('on',page==='cheatsheet');
   $('#playnav').classList.toggle('on',page==='play');$('#decknav').classList.toggle('on',page==='library');
   if(page==='cheatsheet')cheatSheet();else if(page==='library')library();else if(!state)home();else if(state.phase==='lobby')lobby();else game();
   for(const id of openPanels)app.querySelector('[data-panel="'+id+'"]')?.setAttribute('open','');
+  if(app.querySelector('.timeline-list')&&listScroll!=null)app.querySelector('.timeline-list').scrollTop=listScroll;
+  if(app.querySelector('.hand')&&handScroll!=null)app.querySelector('.hand').scrollLeft=handScroll;
   document.body.classList.toggle('playing',page==='play'&&!!state&&state.phase!=='lobby');
   if(focusId&&app.contains(document.getElementById(focusId))){const el=document.getElementById(focusId);el.focus({preventScroll:true});if(start!=null)try{el.setSelectionRange(start,end);}catch{}}
 }
@@ -215,6 +238,7 @@ async function enter() {
 }
 async function move(action) {
   if(busy)return false;busy=true;
+  if(state?.pending&&['vote','referee','skipReviewer','support','challenge','worked','defer','revise'].includes(action.type))action={...action,submissionId:state.pending.uid};
   try{const data=await request({...action,revision});apply(data);return true;}
   catch(e){notify(e.message);if(e.status===409)await refresh(true);return false;}finally{busy=false;}
 }
@@ -233,10 +257,13 @@ document.addEventListener('input',e=>{
   if(t.id==='explain')explanation=t.value;
   if(t.id==='response')reviewDraft=t.value;
   if(t.id==='chat')chat=t.value;
+  if(t.id==='practiceAnswer')practiceDrafts[t.dataset.lesson]=t.value;
 });
 document.addEventListener('change',e=>{
   const t=e.target;
-  if(t.matches('[data-module]')){const m=+t.dataset.module;opts.modules=t.checked?[...opts.modules,m]:opts.modules.filter(i=>i!==m);render();}
+  if(t.id==='lessonSelect'){selectedLessonId=t.value;render();}
+  if(t.id==='revisionPath'){opts.revisionPath=t.value;if(revisionPaths[t.value]?.modules)opts.modules=[...revisionPaths[t.value].modules];render();}
+  if(t.matches('[data-module]')){opts.revisionPath='custom';const m=+t.dataset.module;opts.modules=t.checked?[...opts.modules,m]:opts.modules.filter(i=>i!==m);render();}
   if(t.id==='target')opts.target=+t.value;
   if(t.id==='first')opts.first=+t.value;
   if(t.id==='gameMode')opts.mode=t.value;
@@ -255,6 +282,10 @@ document.addEventListener('click',async e=>{
   const action=b.dataset.action,id=Number(b.dataset.id);
   switch(action) {
     case 'close':dialog.close();return;
+    case 'downloadRevision':downloadRevision();return;
+    case 'practice':case 'revealPractice':case 'retryLesson':await move({type:action,lessonId:b.dataset.lesson,text:practiceDrafts[b.dataset.lesson]??state.learning.find(l=>l.uid===b.dataset.lesson)?.attempt?.text??''});return;
+    case 'skipReviewer':if(confirm('Mark this absent reviewer as unsure and continue?'))await move({type:'skipReviewer',player:+b.dataset.player});return;
+    case 'skipTurn':if(confirm('Skip this disconnected player’s turn?'))await move({type:'skipTurn'});return;
     case 'soloTab':mode='solo';render();return;
     case 'soloSkip':await move({type:'soloSkip'});return;
     case 'hint':notify('Preparing your hint…');await move({type:'hint'});return;
@@ -296,3 +327,5 @@ window.addEventListener('popstate',()=>location.reload());
 render();if(code&&(token=getSaved('room-'+code)))refresh(true);
 setInterval(()=>{if(!document.hidden)refresh(!state&&!!code&&!!token&&offline);},1500);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&state)refresh();});
+
+setInterval(async()=>{if(!state||document.hidden||busy||Date.now()-presenceAt<20000)return;presenceAt=Date.now();try{const data=await request({type:'heartbeat',revision});if(data)apply(data);}catch{}},5000);

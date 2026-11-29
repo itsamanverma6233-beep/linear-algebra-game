@@ -1,7 +1,7 @@
 import {act,joinRoom,finishReview,requireThat} from './game.js';
 import {DECK} from './public/deck.js';
 import {available,connected,points} from './public/rules.js';
-import {tutorJson,assessExplanation} from './referee.js';
+import {tutorJson,assessExplanation,teachConnection,storeLearning} from './referee.js';
 import {lessons} from './public/learn.js';
 
 export function startSolo(s,difficulty='beginner'){
@@ -44,6 +44,8 @@ export async function soloStep(s,a,secret,ask=tutorJson){
     const p=s.pending;
     try{
       const ruling=await assessExplanation(p,secret,ask);
+      let teaching;try{teaching=await teachConnection(p,ruling,secret,ask);}catch{}
+      storeLearning(s,p,ruling,teaching);
       const answer={correct:ruling.verdict==='verified',text:ruling.reason};
       s.feedback=answer.text;
       s.log.push('Tutor feedback · '+answer.text);
