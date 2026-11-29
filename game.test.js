@@ -92,11 +92,11 @@ test('independent device sessions, reconnect, stale actions and spectator access
   assert.ok(other.hand.every(id=>!data.state.hand.includes(id)));assert.deepEqual((await(await send(2)).json()).state.hand,other.hand);
   assert.equal((await send(2,{type:'pass',revision:data.revision,ids:[]})).status,400);
 });
-test('private split vote, clarification, Groq referee and deferred scoring',async()=>{
+test('public split vote, clarification, Groq referee and deferred scoring',async()=>{
  const s=room(3,{fair:true,coop:true});play(s);
  const links=s.pending.links.map(l=>l.pos);
  act(s,1,{type:'vote',choice:'agree',links});
- assert.deepEqual(view(s,2).pending.votes,{1:true});
+ assert.equal(view(s,2).pending.votes[1].choice,'agree');
  act(s,2,{type:'vote',choice:'disagree',text:'Check the dimensions',links:[]});
  assert.equal(s.pending.stage,'dispute');
  act(s,1,{type:'rescue',text:'Try two by two matrices.'});
@@ -173,11 +173,16 @@ test('referee audits approvals, preserves literal evidence, and leaves conflicts
  assert.equal((await assessExplanation(pending,'test',async()=>{calls++;return {...response,connections:[{...response.connections[0],status:'false'}]};})).verdict,'incorrect');assert.equal(calls,1);
 });
 
-test('private review choices remain hidden in the timeline until all reviews finish',()=>{
+test('player reviews and comments are visible immediately to every seat',()=>{
  const s=room(3,{fair:true});s.aiRequired=true;play(s);
  act(s,1,{type:'vote',choice:'disagree',text:'The dimensions do not match.',links:[]});
- const v=view(s,2);assert.deepEqual(v.pending.votes,{1:true});
- assert.ok(!JSON.stringify(v.log).includes('dimensions'));assert.ok(!JSON.stringify(v.log).includes('disagreed'));
+ for(let i=0;i<3;i++){
+   const v=view(s,i);
+   assert.equal(v.pending.votes[1].choice,'disagree');
+   assert.equal(v.pending.votes[1].objection,'The dimensions do not match.');
+   assert.ok(v.log.some(line=>line.includes('Disagreed')));
+ }
+
  act(s,2,{type:'vote',choice:'agree',links:s.pending.links.map(l=>l.pos)});
  assert.equal(s.pending.stage,'checking');assert.equal(s.players[0].score,0);
  assert.deepEqual(s.pending.objections,['The dimensions do not match.']);
@@ -221,6 +226,12 @@ test('API merges simultaneous votes and chat during AI work, checks a written ob
  assert.deepEqual(reviewed.objections,[objection]);
  release();await teachingBegan;
  const scored=await send(0);assert.equal(scored.state.phase,'play');assert.equal(scored.state.learning[0].verdict,'incorrect');
+ for(let seat=0;seat<6;seat++){
+   const result=await send(seat),reviews=result.state.learning[0].reviews;
+   assert.equal(reviews.length,5);
+   assert.equal(reviews.find(v=>v.by===5).reason,objection);
+ }
+
  releaseTeaching();const results=await Promise.all(votes);assert.ok(results.every(r=>r.status===200));
  data=await send(0);assert.equal(data.state.phase,'play');assert.equal(data.state.players[0].score,0);assert.ok(data.state.chat.some(m=>m.text.includes('Discussing')));
  assert.equal(data.state.learning.length,1);assert.equal(data.state.learning[0].solution,undefined);assert.equal(calls,1);

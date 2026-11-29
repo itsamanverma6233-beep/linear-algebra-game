@@ -48,3 +48,14 @@ dialog{border:1px solid var(--border);border-radius:16px;color:var(--ink);paddin
 .timeline-list summary{cursor:pointer}
 .timeline-list ul{padding-left:16px;margin:8px 0}
 .timeline-list li+li{margin-top:5px}
+.timeline-list .move-entry{background:#fff;border:1px solid var(--border);padding:12px}
+.timeline-list .public-reviews{list-style:none;padding:0;margin:10px 0;display:grid;gap:7px;font-size:.84rem}
+.public-reviews .review-choice{padding:7px 9px;border-left:3px solid #b4acbf;background:#f6f5f8;border-radius:4px}
+.public-reviews .agree{border-color:#398456}
+.public-reviews .disagree{border-color:#b34d4d}
+.public-reviews .review-choice div{margin-top:3px;white-space:pre-wrap;overflow-wrap:anywhere}
+.ai-decision{padding:9px;border-radius:7px;margin-top:10px;font-size:.875rem}
+.timeline-list .move-entry .timeline-answer{border:0;line-height:1.5}
+.timeline-list .move-entry .timeline-reason{padding:0;margin:4px 0 0;border:0;white-space:normal;line-height:1.45}
+.timeline-list .timeline-waiting{padding:0;border:0;margin:8px 0 0}
+@media(min-width:701px){.timeline-list{max-height:min(520px,55dvh)}}

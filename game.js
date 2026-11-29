@@ -194,8 +194,8 @@ export function act(s,who,a) {
     const objection=short(a.text);
     requireThat(choice!=='disagree'||objection.length>=5,'Explain the mathematical objection.');
     requireThat(choice!=='agree'||selected.length,'Choose a connection to accept.');
-    p.votes[who]={choice,selected,objection};
-    log(s,active.name+' submitted a private review.');
+    p.votes[who]={choice,selected,objection,at:Date.now()};
+    log(s,active.name+' · '+({agree:'Agreed',disagree:'Disagreed',unsure:'Not sure'}[choice])+(objection?' · '+objection:''));
     if(Object.keys(p.votes).length===s.players.length-1){
       const votes=Object.values(p.votes).map(v=>Array.isArray(v)?{choice:v.length?'agree':'unsure',selected:v}:v),yes=votes.filter(v=>v.choice==='agree');
       const agreed=p.links.filter(l=>yes.length&&yes.every(v=>v.selected.includes(l.pos)));
@@ -211,6 +211,5 @@ export function act(s,who,a) {
 export function view(s,me) {
   const {deck,discard,players,hints,learning,...shared}=s;
   shared.learning=(learning??[]).map(({attempts,revealed,solution,...lesson})=>({...lesson,attempt:attempts?.[me],solution:attempts?.[me]||revealed?.[me]?solution:undefined,answeredCount:Object.keys(attempts??{}).length}));
-  if(s.pending&&s.options.fair)shared.pending={...s.pending,votes:Object.fromEntries(Object.keys(s.pending.votes).map(i=>[i,true]))};
   return {...shared,hint:hints?.[me],hintsLeft:Math.max(0,(s.options.hintLimit??3)-(players[me].hintsUsed??0)),rescues:players[me].rescue??0,me,deckCount:deck.length,discardCount:discard.length,hand:players[me].hand,players:players.map(p=>({name:p.name,score:p.score,count:p.hand.length,online:p.token===null||Date.now()-(p.lastSeen??0)<90000}))};
 }
