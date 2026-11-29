@@ -121,8 +121,9 @@ function linkList(links,which,chosen) {
 function review() {
   const p=state.pending,presenter=p.challenge?.by??state.turn,canVote=state.me!==presenter;
   if(state.solo&&state.turn===0){
-    return '<section class="panel review-panel"><h2>Tutor review</h2><blockquote>'+esc(p.explanation)+'</blockquote>'+(p.stage?'<p>'+esc(state.feedback)+'</p><p>'+lessons[DECK[p.id].module][1]+'</p>'+btn('revise','Try a revised explanation','primary'):btn('soloNext','Get tutor feedback','primary'))+btn('soloSkip','Withdraw card')+'</section>';
+    return '<section class="panel review-panel"><h2>Tutor review</h2><blockquote>'+esc(p.explanation)+'</blockquote>'+(p.stage?'<p>'+esc(briefReview({reason:state.feedback}))+'</p><p>'+lessons[DECK[p.id].module][1]+'</p>'+btn('revise','Try a revised explanation','primary'):btn('soloNext','Get tutor feedback','primary'))+btn('soloSkip','Withdraw card')+'</section>';
   }
+  if(state.solo) return soloOpponentReview(p);
   if(p.stage==='checking'){return '<section class="panel review-panel" role="status"><h2>AI is checking this answer</h2><p class="subtext">Checking the explanation, every claimed connection and all objections. Points are pending. You can continue discussing the question.</p><blockquote>'+esc(p.challenge?.text??p.explanation)+'</blockquote>'+(p.reviewJob?.expires<Date.now()?btn('referee','Resume interrupted review','primary'):'<p class="hint">The result and learning example will appear for everyone.</p>')+'</section>';}
   if(p.stage){
     const ids=[p.id,...p.links.map(l=>l.id)],modules=[...new Set(ids.map(id=>DECK[id].module))];
@@ -147,12 +148,58 @@ function review() {
   (state.me!==state.turn&&!extras?'<div class="actions">'+(state.options.support?btn('support','Support explanation','textbtn'):'')+(state.options.challenge&&!state.challengeUsed?btn('challenge','Challenge explanation','textbtn'):'')+'</div>':'')+
   (responseType?'<label>Your '+responseType+' explanation<textarea id="response" maxlength="1200">'+esc(reviewDraft)+'</textarea></label><div class="actions">'+btn('submitResponse','Submit '+responseType,'primary')+btn('cancelResponse','Cancel')+'</div>':'')+'</section>';
 }
+function soloOpponentReview(p) {
+  const answer='<p>'+esc(DECK[p.id].name)+' with '+p.links.map(l=>esc(DECK[l.id].name)).join(', ')+'</p><blockquote>'+esc(p.explanation)+'</blockquote>';
+  let controls;
+  if(p.stage==='checking'){
+    controls='<p role="status">Checking the answer'+(p.objections?.length?' and your objection':'')+'…</p>';
+    if(p.reviewJob?.expires<Date.now())controls+=btn('referee','Resume review','primary');
+  }else if(p.stage){
+    controls='<p>'+esc(p.aiError||briefReview(p.ruling))+'</p><div class="actions">'+(p.aiError?btn('referee','Retry review','primary'):'')+btn('skipSoloReview','Continue without points')+'</div>';
+  }else if(responseType==='objection'){
+    controls='<label>Why is this answer wrong?<textarea id="response" maxlength="500" placeholder="Point out the claim or give a counterexample.">'+esc(reviewDraft)+'</textarea></label><div class="actions">'+btn('submitObjection','Submit objection','primary')+btn('cancelResponse','Cancel')+'</div>';
+  }else{
+    controls='<div class="actions">'+btn('approve','Accept','primary')+btn('reject','Decline')+'</div>';
+  }
+  return '<section class="panel review-panel"><h2>Review the AI’s answer</h2>'+answer+controls+'</section>';
+}
+function briefReview(review) {
+  const reason=(review?.summary||review?.reason||'').split('\n')[0];
+  return reason.match(/^.*?[.!?](?=\s|$)/)?.[0]??reason;
+}
+function reviewResult(verdict) {
+  return verdict==='verified'?['Accepted','accepted']:verdict==='incorrect'?['Rejected','declined']:['Needs review','pending'];
+}
+function soloTimeline() {
+  const pending=state.pending,records=state.learning??[];
+  const entries=pending&&!records.some(record=>record.uid===pending.uid)
+    ?[...records,{by:state.turn,submitted:pending.explanation}]:records;
+  if(!entries.length)return '<p class="hint">Answers and results will appear here.</p>';
+  return entries.slice().reverse().map(entry=>{
+    const [label,tone]=entry.verdict?reviewResult(entry.verdict):['Submitted','submitted'];
+    const name=state.players[entry.by]?.name,reason=briefReview(entry);
+    return '<article class="'+tone+'"><strong>'+label+'</strong>'+(name?' · '+esc(name):'')+'<p class="solo-answer">'+esc(entry.submitted)+'</p>'+(reason?'<p class="hint solo-reason">'+esc(reason)+'</p>':'')+'</article>';
+  }).join('');
+}
+function soloLearningPanel() {
+  const records=state.learning,lesson=records.find(l=>l.uid===selectedLessonId)||records.at(-1);
+  const [label,tone]=reviewResult(lesson.verdict);
+  const options=records.slice().reverse().map(l=>'<option value="'+esc(l.uid)+'" '+(l.uid===lesson.uid?'selected':'')+'>'+esc(l.card)+' · '+reviewResult(l.verdict)[0]+'</option>').join('');
+  return '<section class="panel lesson-panel solo-lesson"><h2>Learn from this connection</h2>'+
+    (records.length>1?'<label>Review a move<select id="lessonSelect">'+options+'</select></label>':'')+
+    '<p class="lesson-status '+tone+'">'+label+'</p><p><b>'+esc(lesson.card)+'</b> with '+lesson.neighbors.map(esc).join(', ')+'</p>'+
+    (lesson.unavailable?'<p>The learning example is temporarily unavailable.</p>'+btn('retryLesson','Retry learning example','secondary','data-lesson="'+esc(lesson.uid)+'"'):
+      '<div class="solo-lesson-content"><div><h3>Connection theory</h3><p>'+esc(lesson.explanation)+'</p></div><div><h3>Worked example</h3><blockquote>'+esc(lesson.example)+'</blockquote></div></div>')+'</section>';
+}
 function game() {
   const over=['settle','over'].includes(state.phase),turn=state.players[state.turn];
   app.innerHTML=roomTop(over?'Final scores':'Round '+state.round)+'<section class="score-strip panel" aria-label="Scoreboard"><h2>Scoreboard</h2>'+seats()+'</section><div class="gamecolumns inplay"><div class="flow">'+(over?'<section class="winner"><span class="smallcap">Game complete</span><h2>'+(state.phase==='settle'?'Pending final review':state.options.coop?'Team total · '+state.players.reduce((n,p)=>n+p.score,0)+' / '+state.options.target:esc(state.winners.map(i=>state.players[i].name).join(' & '))+(state.winners.length===1?' wins!':' share the win!'))+'</h2>'+btn('new','Create another room')+'</section>':'<div class="turnbar"><b>'+esc(state.phase==='review'?'Table review':state.me===state.turn?'Your turn':turn.name+'’s turn')+'</b><span>'+state.options.mode+' · '+state.options.target+' pts'+(state.finishing?' · Final round':'')+'</span></div>')+drawBoard()+(over?'':state.phase==='review'?review()+hand():hand()+placement())+'</div><aside class="flow"><details class="panel compact-panel" data-panel="discussion"><summary>Table discussion</summary><div class="messages">'+(state.chat.length?state.chat.map(m=>'<p><b>'+esc(state.players[m.who].name)+'</b> '+esc(m.text)+'</p>').join(''):'<p class="hint">Ask a question or discuss a connection.</p>')+'</div><form id="chatForm"><input aria-label="Table message" id="chat" maxlength="500" placeholder="Message the table" value="'+esc(chat)+'"><button class="secondary">Send</button></form></details>'+'</aside></div>';
   const side=app.querySelector('aside'),recent=state.discoveries?.at(-1);
   if(state.me===0&&state.phase==='play'&&state.turn!==0&&!state.players[state.turn].online)app.querySelector('.turnbar').insertAdjacentHTML('afterend',btn('skipTurn','Skip absent player’s turn','secondary'));
-  if(state.learning?.length)side.insertAdjacentHTML('afterbegin',learningPanel());
+  if(state.learning?.length){
+    if(state.solo)app.querySelector('.inplay').insertAdjacentHTML('afterend',soloLearningPanel());
+    else side.insertAdjacentHTML('afterbegin',learningPanel());
+  }
   if(state.phase==='play'&&state.turn===state.me){
     const handPanel=app.querySelector('.hand')?.closest('section');
     handPanel?.insertAdjacentHTML('beforeend',btn('hint','Get a hint · −1 point · '+state.hintsLeft+' left','secondary',state.hintsLeft?'':'disabled')+(state.hint?'<div class="hintcard"><b>'+esc(DECK[state.hint.id].name)+' · space ('+state.hint.x+', '+state.hint.y+')</b><p>'+esc(state.hint.text)+'</p></div>':''));
@@ -168,7 +215,7 @@ function game() {
   }
   if(state.options.coop)side.insertAdjacentHTML('afterbegin','<section class="panel"><h2>Team goal</h2><p>'+state.players.reduce((n,p)=>n+p.score,0)+' / '+state.options.target+' points</p></section>');
   if(state.appeals?.length){const a=state.appeals[0];side.insertAdjacentHTML('afterbegin','<section class="panel"><h2>Pending appeals · '+state.appeals.length+'</h2><p>'+esc(state.players[a.by].name)+' · '+esc(DECK[a.id].name)+' with '+a.links.map(i=>esc(DECK[i].name)).join(', ')+'</p><blockquote>'+esc(a.text)+'</blockquote>'+(a.ruling?'<p>AI review · '+esc(a.ruling.reason)+'</p>':'')+(a.objections||[]).map(o=>'<p>Objection · '+esc(o)+'</p>').join('')+'<p>'+a.total+' points under review. The host records the independent ruling.</p>'+(state.me===0?btn('uphold','Award points')+btn('dismiss','Close without points'):'')+'</section>');}
-  side.insertAdjacentHTML('beforeend','<section class="panel timeline-panel"><h2>Move timeline</h2><p class="hint">Submissions, connections &amp; results</p><div class="timeline-list history-list">'+timeline()+'</div></section>');
+  side.insertAdjacentHTML('beforeend','<section class="panel timeline-panel"><h2>Move timeline</h2><div class="timeline-list history-list">'+(state.solo?soloTimeline():timeline())+'</div></section>');
   if(recent){
     document.querySelectorAll('.boardcard').forEach(b=>{if([recent.id,...recent.links.map(k=>state.board[k])].includes(+b.dataset.id))b.classList.add('lit');});
   }
@@ -207,7 +254,7 @@ function render() {
 }
 function apply(data) {
   if(data.revision<revision)return;
-  const next=data.state,stamp=[next.phase,next.round,next.turn,next.pending?.id,next.pending?.challenge?.by,next.pending?.support?.by].join('/');
+  const next=data.state,stamp=[next.phase,next.round,next.turn,next.pending?.id,next.pending?.uid,next.pending?.challenge?.by,next.pending?.support?.by].join('/');
   if(stamp!==lastUpdate){selected=null;cell=null;explanation='';exchanging=false;exchanges.clear();chosenLinks=null;reviewLinks=null;responseType='';reviewDraft='';lastUpdate=stamp;}
   state=next;revision=data.revision;render();
 }
@@ -301,10 +348,16 @@ document.addEventListener('click',async e=>{
       await move({type:'play',id:selected,x,y,links:chosenLinks,text:explanation});return;
     }
     case 'approve':case 'reject':case 'unsure':{
+      if(action==='reject'&&state.solo){responseType='objection';reviewDraft='';render();$('#response')?.focus();return;}
       const text=action==='reject'&&state.options.fair?prompt('Which claim is wrong? Give a reason or counterexample.'):'';
-      if(text===null)return;await move({type:'vote',choice:{approve:'agree',reject:'disagree',unsure:'unsure'}[action],text,links:action==='approve'?reviewLinks:[]});return;
+      if(text===null)return;await move({type:'vote',choice:{approve:'agree',reject:'disagree',unsure:'unsure'}[action],text,links:action==='approve'?(state.solo?state.pending.links.map(l=>l.pos):reviewLinks):[]});return;
     }
-    case 'referee':if(confirm('Send the played concepts, explanation and objections to Groq for a mathematical ruling?')){notify('Groq is reviewing the connection…');await move({type:'referee'});}return;
+    case 'referee':if(state.solo||confirm('Send the played concepts, explanation and objections to Groq for a mathematical ruling?')){notify('Groq is reviewing the connection…');await move({type:'referee'});}return;
+    case 'submitObjection':
+      if(reviewDraft.trim().length<5){notify('Give a mathematical reason or counterexample.');$('#response')?.focus();return;}
+      notify('Checking the AI answer and your objection…');
+      await move({type:'vote',choice:'disagree',text:reviewDraft,links:[]});return;
+    case 'skipSoloReview':
     case 'worked':case 'defer':await move({type:action});return;
     case 'revise':case 'rescue':{const text=prompt(action==='revise'?'Clarify your explanation for the second vote.':'Give the presenter a useful hint.',action==='revise'?(state.pending.challenge?.text??state.pending.explanation):'');if(text)await move({type:action,text});return;}
     case 'uphold':case 'dismiss':{const text=prompt('Record the neutral referee or textbook reference and the mathematical reason.');if(text)await move({type:'settle',accept:action==='uphold',text});return;}

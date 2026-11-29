@@ -128,6 +128,10 @@ export function act(s,who,a) {
     if(a.type==='worked'){requireThat(who===presenter,'The presenter chooses whether to use half credit.');p.worked=true;log(s,active.name+' revealed module examples (half credit).');return;}
     if(a.type==='rescue'){requireThat(who!==presenter&&active.rescue>0&&short(a.text),'Spend a rescue token with a hint.');active.rescue--;p.rescue=short(a.text);log(s,active.name+' offered a rescue hint.');return;}
     if(a.type==='revise'){requireThat(who===presenter&&p.stage==='learn'&&short(a.text,1200),'The presenter can clarify once.');if(p.challenge)p.challenge.text=short(a.text,1200);else p.explanation=short(a.text,1200);p.revised=true;p.stage=null;p.votes={};p.uid=crypto.randomUUID();delete p.ruling;delete p.reviewJob;return;}
+    if(a.type==='skipSoloReview'){
+      requireThat(s.solo&&who===0&&s.turn===1&&(p.aiError||p.ruling?.verdict==='unresolved'),'This tutor review is still in progress.');
+      advance(s);return;
+    }
     if(a.type==='defer'){requireThat(who===presenter,'The presenter can save the appeal.');const base=points(p.id,p.links);(s.appeals??=[]).push({id:p.id,by:presenter,text:p.challenge?.text??p.explanation,ruling:p.ruling,objections:p.objections,links:p.links.map(l=>l.id),total:p.worked&&base>0?Math.ceil(base/2):base});advance(s);return;}
     requireThat(a.type==='chat','Finish reviewing this dispute first.');
   }
@@ -173,7 +177,7 @@ export function act(s,who,a) {
   requireThat(who!==presenter,'The other players review your explanation.');
   const selected=p.links.filter(l=>Array.isArray(a.links)&&a.links.includes(l.pos)).map(l=>l.pos);
   requireThat(s.options.mode!=='strict'||!selected.length||selected.length===p.links.length,'Review the whole line in strict mode.');
-  if(s.options.fair){
+  if(s.options.fair||s.solo){
     requireThat(['agree','disagree','unsure'].includes(a.choice),'Choose a review option.');
     const objection=short(a.text);
     requireThat(a.choice!=='disagree'||objection.length>=5,'Explain the mathematical objection.');

@@ -44,10 +44,10 @@ export async function soloStep(s,a,secret,ask=tutorJson){
     const p=s.pending;
     try{
       const ruling=await assessExplanation(p,secret,ask);
-      let teaching;try{teaching=await teachConnection(p,ruling,secret,ask);}catch{}
+      let teaching;try{teaching=await teachConnection({...p,compactLesson:true},ruling,secret,ask);}catch{}
       storeLearning(s,p,ruling,teaching);
       const answer={correct:ruling.verdict==='verified',text:ruling.reason};
-      s.feedback=answer.text;
+      s.feedback=ruling.summary??answer.text;
       s.log.push('Tutor feedback · '+answer.text);
       if(answer.correct)finishReview(s,p.links);
       else if(p.revised&&ruling.verdict==='incorrect')finishReview(s,[]);

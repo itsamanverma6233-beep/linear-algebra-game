@@ -131,7 +131,7 @@ test('solo learner gets coaching, revises, reviews the opponent and finishes a m
  assert.equal(s.turn,1);
  for(let i=0;i<300&&s.phase!=='over';i++){
    if(s.phase==='play'&&s.turn===0)play(s);
-   else if(s.phase==='review'&&s.turn===1)await soloStep(s,{type:'vote',links:s.pending.links.map(l=>l.pos)},'test',tutor);
+   else if(s.phase==='review'&&s.turn===1)await soloStep(s,{type:'vote',choice:'agree',links:s.pending.links.map(l=>l.pos)},'test',tutor);
    else await soloStep(s,{type:'soloNext'},'test',tutor);
  }
  assert.equal(s.phase,'over');assert.ok(s.players[1].score>0);
@@ -274,4 +274,39 @@ test('quoted evidence tolerates a sentence-initial article case change but prese
  const result={reason:'Accurate relationship.',connections:[{index:0,status:'supported',quote:'the real vector space has a basis',reason:'The stated basis justifies the link.'}],objections:[]};
  const fixed=validateReview(result,e);assert.equal(fixed.verdict,'verified');assert.equal(fixed.connections[0].quote,'The real vector space has a basis');
  assert.equal(validateReview({...result,connections:[{...result.connections[0],quote:'ax = b'}]},e).verdict,'unresolved');
+});
+
+test('solo opponent objections require a reason and can reject the move without points', async()=>{
+  const sqlite=new DatabaseSync(':memory:');
+  sqlite.exec(readFileSync(new URL('./drizzle/0000_game_rooms.sql',import.meta.url),'utf8'));
+  const db={prepare:sql=>({bind:(...args)=>({first:()=>sqlite.prepare(sql).get(...args),run:()=>({meta:sqlite.prepare(sql).run(...args)})})})};
+  const objection='Rectangular matrices can represent linear maps.';
+  let reviewed;
+  const services={
+    assess:async pending=>{
+      reviewed=pending;
+      return {verdict:'incorrect',summary:'Linear maps can have rectangular matrices.',reason:'The objection disproves the claim.'};
+    },
+    teach:async()=>({explanation:'Different dimensions allow a rectangular matrix.',example:'A 2 by 1 matrix maps real numbers into ℝ².'})
+  };
+  const send=async action=>{
+    const response=await api(new Request('http://table/api/ABCDEF',{method:'POST',headers:{Authorization:'Bearer '+'1'.repeat(48)},body:JSON.stringify(action)}),db,'test',services);
+    return {status:response.status,...await response.json()};
+  };
+  const created=await send({type:'create',name:'Learner',solo:true});
+  const saved=JSON.parse(sqlite.prepare('SELECT data FROM rooms').get().data);
+  act(saved,0,{type:'pass',ids:[]});
+  act(saved,1,{type:'play',id:saved.players[1].hand[0],x:1,y:0,text:'All linear maps have square matrices.'});
+  sqlite.prepare('UPDATE rooms SET data=?').run(JSON.stringify(saved));
+  const vote={type:'vote',choice:'disagree',links:[],revision:created.revision,submissionId:saved.pending.uid};
+  assert.equal((await send(vote)).status,400);
+  assert.equal(reviewed,undefined);
+  const result=await send({...vote,text:objection});
+  assert.equal(result.status,200);
+  assert.deepEqual(reviewed.objections,[objection]);
+  assert.equal(result.state.players[1].score,0);
+  assert.equal(result.state.board['1,0'],undefined);
+  assert.equal(result.state.turn,0);
+  assert.equal(result.state.learning[0].verdict,'incorrect');
+  assert.equal(result.state.learning[0].by,1);
 });
