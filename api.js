@@ -67,7 +67,7 @@ export async function api(request,db,secret,services={}) {
       else act(s,me,a);
       const p=s.pending;
       if(s.phase==='review'&&p&&['checking','dispute'].includes(p.stage)&&!p.ruling&&!p.aiError&&(!p.reviewJob||p.reviewJob.expires<Date.now())){
-        p.uid??=crypto.randomUUID();p.stage='checking';p.reviewJob={id:crypto.randomUUID(),expires:Date.now()+240000};
+        p.uid??=crypto.randomUUID();p.stage='checking';p.reviewJob={id:crypto.randomUUID(),expires:Date.now()+360000};
         job={uid:p.uid,id:p.reviewJob.id,p:structuredClone(p)};
         s.log.push('AI review started · checking the submitted explanation and every objection.');
       }
