@@ -269,3 +269,9 @@ test('classic voting still requires AI at the hosted API boundary',async()=>{
 test('host can skip an absent turn but cannot skip an active player',()=>{
  const s=room(3);act(s,0,{type:'pass',ids:[]});s.players[1].lastSeen=Date.now();assert.throws(()=>act(s,0,{type:'skipTurn'}),/90 seconds/);s.players[1].lastSeen=Date.now()-100000;assert.throws(()=>act(s,2,{type:'skipTurn'}),/Only the host/);act(s,0,{type:'skipTurn'});assert.equal(s.turn,2);
 });
+test('quoted evidence tolerates a sentence-initial article case change but preserves mathematical identifier case',()=>{
+ const e={submittedExplanation:'The real vector space has a basis. Ax = b.',supportingExplanation:'',requiredConnections:[{index:0,concept:'Basis'}],objections:[]};
+ const result={reason:'Accurate relationship.',connections:[{index:0,status:'supported',quote:'the real vector space has a basis',reason:'The stated basis justifies the link.'}],objections:[]};
+ const fixed=validateReview(result,e);assert.equal(fixed.verdict,'verified');assert.equal(fixed.connections[0].quote,'The real vector space has a basis');
+ assert.equal(validateReview({...result,connections:[{...result.connections[0],quote:'ax = b'}]},e).verdict,'unresolved');
+});

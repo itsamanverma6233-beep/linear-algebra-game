@@ -21,8 +21,15 @@ export function validateReview(result,evidence){
     requireThat(item&&Number.isInteger(item.index)&&item.index>=0&&item.index<result.connections.length&&!seen.has(item.index)&&statuses.includes(item.status)&&text(item.reason),'The referee returned an incomplete connection check.');
     seen.add(item.index);
     if(item.status==='supported'){
-      const quoted=text(item.quote)&&(evidence.submittedExplanation.includes(item.quote)||evidence.supportingExplanation.includes(item.quote));
-      if(!quoted)unresolved=true;
+      // Recover only a sentence-initial ordinary word's capitalization. Never
+      // fold mathematical identifiers (A/a, T/t) or replace mathematical symbols.
+      const literal=text(item.quote)?item.quote.trim():'';
+      const variants=[literal];
+      if(/^(the|an|for|if|since|because|in|each|every|this|these|we|let)\b/i.test(literal)){
+        variants.push(literal[0].toUpperCase()+literal.slice(1),literal[0].toLowerCase()+literal.slice(1));
+      }
+      const quoted=variants.find(q=>q&&(evidence.submittedExplanation.includes(q)||evidence.supportingExplanation.includes(q)));
+      if(quoted)item.quote=quoted;else unresolved=true;
     }
     if(item.status==='false'||item.status==='missing')incorrect=true;
     if(item.status==='uncertain')unresolved=true;
@@ -62,7 +69,7 @@ Return JSON with reason, connections [{index,status:"supported"|"false"|"missing
   // Independently audit only proposed approvals to reduce false acceptance.
   const audit=[{role:'system',content:instruction+' Perform a fresh skeptical audit. Try to disprove the literal explanation with a small counterexample and look for missing assumptions before marking any connection supported.'},{role:'user',content:JSON.stringify(evidence)}];
   const second=await check(audit);
-  if(second.verdict!=='verified')return {...second,verdict:'unresolved',reason:'The two checks disagree. A reference review is required.\n'+second.reason};
+  if(second.verdict!=='verified')return {...second,verdict:'unresolved',reason:'The second check could not confirm approval. A reference review is required.\n'+second.reason};
   return first;
 }
 export async function judge(s,who,secret,send=fetch){
