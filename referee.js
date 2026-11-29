@@ -81,8 +81,13 @@ export async function judge(s,who,secret,send=fetch){
 }
 
 export async function tutorJson(messages,secret,send=fetch,options={}){
+  requireThat(secret,'Groq is awaiting activation. Retry when the referee is available.');
   let response;
-  try{response=await send('https://api.groq.com/openai/v1/chat/completions',{method:'POST',signal:AbortSignal.timeout(45000),headers:{Authorization:'Bearer '+secret,'Content-Type':'application/json'},body:JSON.stringify({model:'openai/gpt-oss-120b',reasoning_effort:'low',temperature:0,max_completion_tokens:1000,response_format:{type:'json_object'},messages,...options})});}catch{requireThat(false,'Groq could not be reached. Retry or save the appeal.');}
+  for(let attempt=0;attempt<2;attempt++){
+    try{response=await send('https://api.groq.com/openai/v1/chat/completions',{method:'POST',signal:AbortSignal.timeout(22000),headers:{Authorization:'Bearer '+secret,'Content-Type':'application/json'},body:JSON.stringify({model:'openai/gpt-oss-120b',reasoning_effort:'low',temperature:0,max_completion_tokens:1000,response_format:{type:'json_object'},messages,...options})});}catch{response=undefined;}
+    if(response&&![500,502,503,504].includes(response.status))break;
+  }
+  requireThat(response,'Groq could not be reached. Try again shortly.');
   if(response.status===429){
     const delay=Number(response.headers.get('Retry-After'));
     const wait=Number.isFinite(delay)&&delay>0?' Retry in about '+Math.ceil(delay)+' seconds.':' Retry later.';

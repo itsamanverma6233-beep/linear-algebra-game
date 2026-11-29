@@ -127,7 +127,7 @@ export function act(s,who,a) {
     const p=s.pending, presenter=p.challenge?.by??s.turn;
     if(a.type==='worked'){requireThat(who===presenter,'The presenter chooses whether to use half credit.');p.worked=true;log(s,active.name+' revealed module examples (half credit).');return;}
     if(a.type==='rescue'){requireThat(who!==presenter&&active.rescue>0&&short(a.text),'Spend a rescue token with a hint.');active.rescue--;p.rescue=short(a.text);log(s,active.name+' offered a rescue hint.');return;}
-    if(a.type==='revise'){requireThat(who===presenter&&p.stage==='learn'&&short(a.text,1200),'The presenter can clarify once.');if(p.challenge)p.challenge.text=short(a.text,1200);else p.explanation=short(a.text,1200);p.revised=true;p.stage=null;p.votes={};p.uid=crypto.randomUUID();delete p.ruling;delete p.reviewJob;return;}
+    if(a.type==='revise'){requireThat(who===presenter&&(p.stage==='learn'||p.ruling?.verdict==='unresolved')&&short(a.text,1200),'The presenter can clarify once.');if(p.challenge)p.challenge.text=short(a.text,1200);else p.explanation=short(a.text,1200);p.revised=true;p.stage=null;p.votes={};p.uid=crypto.randomUUID();delete p.ruling;delete p.reviewJob;delete p.aiError;delete p.objections;return;}
     if(a.type==='skipSoloReview'){
       requireThat(s.solo&&who===0&&s.turn===1&&(p.aiError||p.ruling?.verdict==='unresolved'),'This tutor review is still in progress.');
       advance(s);return;
@@ -177,15 +177,16 @@ export function act(s,who,a) {
   requireThat(who!==presenter,'The other players review your explanation.');
   const selected=p.links.filter(l=>Array.isArray(a.links)&&a.links.includes(l.pos)).map(l=>l.pos);
   requireThat(s.options.mode!=='strict'||!selected.length||selected.length===p.links.length,'Review the whole line in strict mode.');
-  if(s.options.fair||s.solo){
-    requireThat(['agree','disagree','unsure'].includes(a.choice),'Choose a review option.');
+  if(s.options.fair||s.solo||s.aiRequired){
+    const choice=a.choice??(!s.options.fair&&!s.solo?(selected.length?'agree':'unsure'):undefined);
+    requireThat(['agree','disagree','unsure'].includes(choice),'Choose a review option.');
     const objection=short(a.text);
-    requireThat(a.choice!=='disagree'||objection.length>=5,'Explain the mathematical objection.');
-    requireThat(a.choice!=='agree'||selected.length,'Choose a connection to accept.');
-    p.votes[who]={choice:a.choice,selected,objection};
+    requireThat(choice!=='disagree'||objection.length>=5,'Explain the mathematical objection.');
+    requireThat(choice!=='agree'||selected.length,'Choose a connection to accept.');
+    p.votes[who]={choice,selected,objection};
     log(s,active.name+' submitted a private review.');
     if(Object.keys(p.votes).length===s.players.length-1){
-      const votes=Object.values(p.votes),yes=votes.filter(v=>v.choice==='agree');
+      const votes=Object.values(p.votes).map(v=>Array.isArray(v)?{choice:v.length?'agree':'unsure',selected:v}:v),yes=votes.filter(v=>v.choice==='agree');
       const agreed=p.links.filter(l=>yes.length&&yes.every(v=>v.selected.includes(l.pos)));
       if(s.aiRequired){p.stage='checking';p.objections=votes.filter(v=>v.choice==='disagree').map(v=>v.objection);log(s,'Reviews complete · '+votes.filter(v=>v.choice==='agree').length+' agree, '+votes.filter(v=>v.choice==='disagree').length+' disagree, '+votes.filter(v=>v.choice==='unsure').length+' unsure.');}
       else if(agreed.length&&!votes.some(v=>v.choice==='disagree'))finishReview(s,agreed);

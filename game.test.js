@@ -197,22 +197,31 @@ test('practice solutions and attempts stay private; full history exceeds 30 even
  assert.ok(view(s,0).learning[0].solution);assert.equal(view(s,1).learning[0].attempt,undefined);assert.equal(view(s,1).learning[0].solution,undefined);
  for(let i=0;i<40;i++)act(s,s.turn,{type:'pass',ids:[]});assert.equal(s.log.length,40);
 });
-test('API merges simultaneous votes and chat during AI work, grades unanimous answers, and deduplicates review jobs',async()=>{
+test('API merges simultaneous votes and chat during AI work, checks a written objection and saves the verdict before teaching',async()=>{
  const sqlite=new DatabaseSync(':memory:');sqlite.exec(readFileSync(new URL('./drizzle/0000_game_rooms.sql',import.meta.url),'utf8'));
  const db={prepare:s=>({bind:(...args)=>({first:()=>sqlite.prepare(s).get(...args),run:()=>({meta:sqlite.prepare(s).run(...args)})})})};
- let release,started;const gate=new Promise(r=>release=r),began=new Promise(r=>started=r);let calls=0;
- const services={assess:async()=>{calls++;started();await gate;return {verdict:'incorrect',reason:'The submitted claim is false.'};},teach:async()=>({explanation:'Corrected explanation.',example:'A worked example.',question:'Try this follow-up.',solution:'Worked solution.'})};
+ let release,started,releaseTeaching,teachingStarted;
+ const gate=new Promise(r=>release=r),began=new Promise(r=>started=r);
+ const teachingGate=new Promise(r=>releaseTeaching=r),teachingBegan=new Promise(r=>teachingStarted=r);
+ let calls=0,reviewed;
+ const services={assess:async pending=>{calls++;reviewed=pending;started();await gate;return {verdict:'incorrect',reason:'The submitted claim is false.'};},teach:async()=>{teachingStarted();await teachingGate;return {explanation:'Corrected explanation.',example:'A worked example.',question:'Try this follow-up.',solution:'Worked solution.'};}};
  const send=async(i,a)=>{const r=await api(new Request('http://table/api/ABCDEF',{method:a?'POST':'GET',headers:{Authorization:'Bearer '+String(i+1).repeat(48)},body:a?JSON.stringify(a):undefined}),db,'test',services);return {status:r.status,...await r.json()};};
  let data=await send(0,{type:'create',name:'Host'});for(let i=1;i<6;i++)data=await send(i,{type:'join',name:'Seat '+i});
  data=await send(0,{type:'start',options:{...data.state.options,fair:true},revision:data.revision});
  data=await send(0,{type:'play',id:data.state.hand[0],x:1,y:0,text:'Every matrix is invertible.',revision:data.revision});
  const submissionId=data.state.pending.uid,revision=data.revision,links=data.state.pending.links.map(l=>l.pos);
- const votes=Array.from({length:5},(_,i)=>send(i+1,{type:'vote',choice:'agree',links,submissionId,revision}));
+ const objection='A zero matrix is a counterexample.';
+ const disagree={type:'vote',choice:'disagree',links:[],submissionId,revision};
+ assert.equal((await send(5,disagree)).status,400);
+ const votes=[...Array.from({length:4},(_,i)=>send(i+1,{type:'vote',choice:'agree',links,submissionId,revision})),send(5,{...disagree,text:objection})];
  await began;
  let during=await send(0);assert.equal(during.state.pending.stage,'checking');assert.equal(during.state.players[0].score,0);
  const chat=await send(1,{type:'chat',text:'Discussing while the AI works.',revision});assert.equal(chat.status,200);
  const duplicate=await send(0,{type:'referee',submissionId,revision});assert.equal(duplicate.status,200);assert.equal(calls,1);
- release();const results=await Promise.all(votes);assert.ok(results.every(r=>r.status===200));
+ assert.deepEqual(reviewed.objections,[objection]);
+ release();await teachingBegan;
+ const scored=await send(0);assert.equal(scored.state.phase,'play');assert.equal(scored.state.learning[0].verdict,'incorrect');
+ releaseTeaching();const results=await Promise.all(votes);assert.ok(results.every(r=>r.status===200));
  data=await send(0);assert.equal(data.state.phase,'play');assert.equal(data.state.players[0].score,0);assert.ok(data.state.chat.some(m=>m.text.includes('Discussing')));
  assert.equal(data.state.learning.length,1);assert.equal(data.state.learning[0].solution,undefined);assert.equal(calls,1);
  const old=await send(1,{type:'vote',choice:'agree',links,submissionId,revision});assert.equal(old.status,409);

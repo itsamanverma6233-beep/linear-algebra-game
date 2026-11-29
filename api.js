@@ -57,7 +57,7 @@ export async function api(request,db,secret,services={}) {
       }else if(a.type==='retryLesson'){
         const lesson=s.learning?.find(l=>l.uid===a.lessonId);requireThat(lesson,'This lesson is unavailable.');
         // Generate once, then merge by lesson identity below, independently of turns.
-        const draft={compactLesson:s.solo,practiceQuestion:lesson.question,id:lesson.cardId??DECK.findIndex(c=>c.name===lesson.card),links:lesson.neighbors.map((name,i)=>({id:lesson.neighborIds?.[i]??DECK.findIndex(c=>c.name===name)})),explanation:lesson.submitted};
+        const draft={compactLesson:true,practiceQuestion:lesson.question,id:lesson.cardId??DECK.findIndex(c=>c.name===lesson.card),links:lesson.neighbors.map((name,i)=>({id:lesson.neighborIds?.[i]??DECK.findIndex(c=>c.name===name)})),explanation:lesson.submitted};
         const teaching=await (services.teach??teachConnection)(draft,lesson,secret);
         let saved=false;
         for(let attempt=0;attempt<16;attempt++){const latest=await read(),current=JSON.parse(latest.data),target=current.learning?.find(l=>l.uid===a.lessonId);requireThat(target,'Lesson unavailable.');requireThat(!target.question||target.question===teaching.question,'The follow-up must stay unchanged during a recheck.');Object.assign(target,teaching,{unavailable:false});if((await write(current,latest.revision)).meta.changes){saved=true;break;}}
@@ -68,7 +68,7 @@ export async function api(request,db,secret,services={}) {
       const p=s.pending;
       if(s.phase==='review'&&p&&['checking','dispute'].includes(p.stage)&&!p.ruling&&!p.aiError&&(!p.reviewJob||p.reviewJob.expires<Date.now())){
         p.uid??=crypto.randomUUID();p.stage='checking';p.reviewJob={id:crypto.randomUUID(),expires:Date.now()+360000};
-        job={uid:p.uid,id:p.reviewJob.id,p:{...structuredClone(p),compactLesson:s.solo}};
+        job={uid:p.uid,id:p.reviewJob.id,p:{...structuredClone(p),compactLesson:true}};
         s.log.push('AI review started · checking the submitted explanation and every objection.');
       }
       if((await write(s,row.revision)).meta.changes){committed=true;break;}
@@ -77,22 +77,33 @@ export async function api(request,db,secret,services={}) {
     }
     if(!committed)return json({error:'The table is busy. Please retry.'},409);
     if(job){
-      let ruling,teaching,error;
-      try{ruling=await (services.assess??assessExplanation)(job.p,secret);try{teaching=await (services.teach??teachConnection)(job.p,ruling,secret);}catch{}}catch(e){error=e.name==='RuleError'?e.message:'AI review unavailable. Retry or save the appeal.';}
-      let saved=false;
+      let ruling,error;
+      try{ruling=await (services.assess??assessExplanation)(job.p,secret);}catch(e){error=e.name==='RuleError'?e.message:'AI review unavailable. Retry or save the appeal.';}
+      let saved=false,committedRuling=false;
       for(let retry=0;retry<24;retry++){
         const latest=await read(),s=JSON.parse(latest.data),p=s.pending;
         if(p?.uid!==job.uid||p.reviewJob?.id!==job.id){saved=true;break;}
         delete p.reviewJob;
         if(error){p.stage='dispute';p.aiError=error;s.log.push('AI review needs a retry · '+error);}
         else{
-          p.ruling=ruling;p.stage='dispute';storeLearning(s,p,ruling,teaching);
+          p.ruling=ruling;p.stage='dispute';storeLearning(s,p,ruling);
           s.log.push('AI decision · '+ruling.verdict+' · '+ruling.reason);
           if(ruling.verdict!=='unresolved')finishReview(s,ruling.verdict==='verified'?p.links:[]);
         }
-        if((await write(s,latest.revision)).meta.changes){saved=true;break;}
+        if((await write(s,latest.revision)).meta.changes){saved=true;committedRuling=Boolean(ruling);break;}
       }
       requireThat(saved,'The table is busy. Retry the AI review after its timer expires.');
+      // Commit the verdict and score before requesting the optional teaching example.
+      if(committedRuling){
+        let teaching;
+        try{teaching=await (services.teach??teachConnection)(job.p,ruling,secret);}catch{}
+        if(teaching)for(let retry=0;retry<16;retry++){
+          const latest=await read(),current=JSON.parse(latest.data),lesson=current.learning?.find(l=>l.uid===job.uid);
+          if(!lesson?.unavailable)break;
+          Object.assign(lesson,teaching,{unavailable:false});
+          if((await write(current,latest.revision)).meta.changes)break;
+        }
+      }
     }
     return respond(await read());
   }catch(e){
