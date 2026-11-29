@@ -2,7 +2,7 @@ import {DECK} from './public/deck.js';
 import {giveHint} from './hints.js';
 import {startSolo,soloStep} from './solo.js';
 import {assessExplanation,teachConnection,storeLearning} from './referee.js';
-import {finishReview,createRoom,joinRoom,act,view,requireThat} from './game.js';
+import {syncTurnClock,finishReview,createRoom,joinRoom,act,view,requireThat} from './game.js';
 
 const json=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store'}});
 export async function api(request,db,secret,services={}) {
@@ -16,6 +16,15 @@ export async function api(request,db,secret,services={}) {
   const respond=row=>{const s=JSON.parse(row.data);return json({state:view(s,meOf(s)),revision:row.revision});};
   try{
     let row=await read();
+    if(row&&meOf(JSON.parse(row.data))>=0){
+      for(let retry=0;retry<12;retry++){
+        const current=JSON.parse(row.data);
+        if(!syncTurnClock(current))break;
+        const result=await write(current,row.revision);
+        row=await read();
+        if(result.meta.changes)break;
+      }
+    }
     if(request.method==='GET'){
       if(!row)return json({error:'This room has closed or the code is incorrect.'},404);
       if(meOf(JSON.parse(row.data))<0)return json({error:'Join this table to see the game.'},403);

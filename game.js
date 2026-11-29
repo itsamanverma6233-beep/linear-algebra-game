@@ -45,6 +45,7 @@ function deal(s,opts) {
   s.deck=shuffle(deck);s.board['0,0']=take(s);s.turn=first;
   for (let i=0;i<6;i++) for (let j=0;j<s.players.length;j++) s.players[(first+j)%s.players.length].hand.push(take(s));
   s.phase='play';
+  if(!s.solo)s.turnDeadline=Date.now()+120000;
 }
 function log(s,message) {s.log.push(message);}
 function award(s,i,n) {
@@ -66,6 +67,16 @@ function advance(s) {
   }
   if (s.turn===s.options.first) {s.round++;s.challengeUsed=false;}
   s.phase='play';
+  if(!s.solo)s.turnDeadline=Date.now()+120000;
+}
+export function syncTurnClock(s,now=Date.now()){
+  if(s.solo||s.phase!=='play')return false;
+  if(!s.turnDeadline){s.turnDeadline=now+120000;return true;}
+  if(now<s.turnDeadline)return false;
+  log(s,s.players[s.turn].name+' ran out of time and passed.');
+  s.lastTimeout={by:s.turn,round:s.round};
+  advance(s);
+  return true;
 }
 export function finishReview(s,links) {
   const p=s.pending,active=s.players[s.turn];

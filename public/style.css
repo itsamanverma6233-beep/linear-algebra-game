@@ -42,3 +42,9 @@ dialog{border:1px solid var(--border);border-radius:16px;color:var(--ink);paddin
 .invite-qr img{display:block;width:216px;max-width:100%;height:auto;image-rendering:pixelated}
 .invite-content #inviteURL{font-size:1rem}
 .invite-content #inviteStatus:empty{display:none}
+#turnClock{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap;color:#43346c}
+#turnClock.urgent{color:#a13720}
+.timeline-list details{margin-top:8px;font-size:.86rem}
+.timeline-list summary{cursor:pointer}
+.timeline-list ul{padding-left:16px;margin:8px 0}
+.timeline-list li+li{margin-top:5px}

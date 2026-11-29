@@ -116,7 +116,10 @@ export async function teachConnection(p,ruling,secret,ask=tutorJson){
 }
 export function storeLearning(s,p,ruling,teaching){
   s.learning??=[];
-  const lesson={uid:p.uid??crypto.randomUUID(),cardId:p.id,neighborIds:p.links.map(l=>l.id),card:DECK[p.id].name,neighbors:p.links.map(l=>DECK[l.id].name),submitted:p.challenge?.text??p.explanation,by:p.challenge?.by??s.turn,verdict:ruling.verdict,summary:ruling.summary,reason:ruling.reason,createdAt:Date.now(),...(teaching??{unavailable:true}),attempts:{},revealed:{}};
+  const reviews=Object.entries(p.votes??{}).map(([by,v])=>({
+    by:Number(by),choice:Array.isArray(v)?(v.length?'agree':'unsure'):v.choice,reason:v.objection||''
+  }));
+  const lesson={reviews,uid:p.uid??crypto.randomUUID(),cardId:p.id,neighborIds:p.links.map(l=>l.id),card:DECK[p.id].name,neighbors:p.links.map(l=>DECK[l.id].name),submitted:p.challenge?.text??p.explanation,by:p.challenge?.by??s.turn,verdict:ruling.verdict,summary:ruling.summary,reason:ruling.reason,createdAt:Date.now(),...(teaching??{unavailable:true}),attempts:{},revealed:{}};
   if(!s.learning.some(l=>l.uid===lesson.uid))s.learning.push(lesson);
   return lesson;
 }

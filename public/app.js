@@ -35,7 +35,7 @@ function modal(title,html) {
   if(!dialog.open)dialog.showModal();
 }
 function guide() {
-  modal('How to play',`<div class="prose"><h3>Set up the table</h3><p>Select Solo with AI to practice with a tutor, or invite 2–6 players for multiplayer. The host chooses modules, a target of 30 or 50 points, and who goes first. Traditionally, the player who last touched a linear algebra book starts, or the youngest starts. Each player gets six private cards. One card starts the grid.</p><h3>Play and explain</h3><p>Choose a card and an empty space touching a card horizontally or vertically. In Strict mode, explain its connection to every card along the unbroken row and column through that space. Adjacent mode uses immediate neighbours. Flexible mode lets you choose the neighbouring connections you claim. Other players can ask questions in the table discussion.</p><h3>Review and score</h3><p>Every submitted answer goes to the AI referee after the table reviews it, including unanimous approvals. In Fair review, individual choices and objections stay private until all reviews are in. Disagree with a mathematical reason or counterexample, or choose Unsure. AI checks the literal explanation and every connection; an accepted card stays on the board and a declined card returns to the hand. An uncertain result stays unresolved without points and can be saved for reference review. AI can make mistakes, so consult a textbook or instructor for unresolved questions.</p><p>The learning panel shows the connection and one worked example. Multiplayer includes an optional private follow-up question. Follow-up practice does not change scores. Try an answer before comparing it with the worked solution. Revision focus presets select related deck modules; manual choices remain available.</p><p>Each player has limited optional hints costing one point. Module examples shown during a dispute halve positive move points, rounded up. The host may skip an unanswered review after two minutes, or after 90 seconds of inactivity. A skipped review counts as Unsure; the AI still checks the answer. Move timeline shows submitted answers, rulings and brief reasons.</p><h3>Pass or exchange</h3><p>Pass with zero or more cards selected. Draw as many replacements as you discarded. This edition reshuffles discards when the draw pile runs out.</p><h3>Finish the round</h3><p>When anyone reaches the target, everyone finishes that round. Highest score wins. Tied leaders are ranked by who first reached the target. If all hands run out first, the highest score wins.</p><h3>Variants and optional rules</h3><p><b>Adjacent</b> reviews immediate neighbors individually. <b>Flexible</b> lets the player choose which neighbors to explain. AI checks every claimed connection against the written explanation before any points are awarded. All claimed connections must pass. The move score adds the base values of the placed and connected cards, plus the placed card’s edge bonuses or penalties on touching sides.</p><p><b>Supporter</b> lets another player add to the explanation and earn 2 points if it succeeds. <b>Challenger</b> lets one player per round offer an alternative for the points. The other players judge it. If declined, they return to the original explanation. For team play, share a seat and use a team name.</p></div>`);
+  modal('How to play',`<div class="prose"><h3>Set up the table</h3><p>Select Solo with AI to practice with a tutor, or invite 2–6 players for multiplayer. The host chooses modules, a target of 30 or 50 points, and who goes first. Traditionally, the player who last touched a linear algebra book starts, or the youngest starts. Each player gets six private cards. One card starts the grid.</p><h3>Play and explain</h3><p>Choose a card and an empty space touching a card horizontally or vertically. In Strict mode, explain its connection to every card along the unbroken row and column through that space. Adjacent mode uses immediate neighbours. Flexible mode lets you choose the neighbouring connections you claim. Other players can ask questions in the table discussion.</p><h3>Review and score</h3><p>Multiplayer turns last two minutes. When time runs out, the player passes with their hand and score intact. Voting and AI review take place outside the turn timer. Every submitted answer goes to the AI referee after the table reviews it, including unanimous approvals. In Fair review, individual choices and objections stay private until all reviews are in. Disagree with a mathematical reason or counterexample, or choose Unsure. AI checks the literal explanation and every connection; an accepted card stays on the board and a declined card returns to the hand. An uncertain result stays unresolved without points and can be saved for reference review. AI can make mistakes, so consult a textbook or instructor for unresolved questions.</p><p>The learning panel shows the connection and one worked example. Multiplayer includes an optional private follow-up question. Follow-up practice does not change scores. Try an answer before comparing it with the worked solution. Revision focus presets select related deck modules; manual choices remain available.</p><p>Each player has limited optional hints costing one point. Module examples shown during a dispute halve positive move points, rounded up. The host may skip an unanswered review after two minutes, or after 90 seconds of inactivity. A skipped review counts as Unsure; the AI still checks the answer. Move timeline shows submitted answers, rulings and brief reasons.</p><h3>Pass or exchange</h3><p>Pass with zero or more cards selected. Draw as many replacements as you discarded. This edition reshuffles discards when the draw pile runs out.</p><h3>Finish the round</h3><p>When anyone reaches the target, everyone finishes that round. Highest score wins. Tied leaders are ranked by who first reached the target. If all hands run out first, the highest score wins.</p><h3>Variants and optional rules</h3><p><b>Adjacent</b> reviews immediate neighbors individually. <b>Flexible</b> lets the player choose which neighbors to explain. AI checks every claimed connection against the written explanation before any points are awarded. All claimed connections must pass. The move score adds the base values of the placed and connected cards, plus the placed card’s edge bonuses or penalties on touching sides.</p><p><b>Supporter</b> lets another player add to the explanation and earn 2 points if it succeeds. <b>Challenger</b> lets one player per round offer an alternative for the points. The other players judge it. If declined, they return to the original explanation. For team play, share a seat and use a team name.</p></div>`);
 }
 function credits() {
   modal('Credits & license','<div class="prose"><p>The <i>Linear Algebra Card Game</i> was designed by Martijn Boussé, Monica Salvioli, Philippe Dreesen, Max Sondag, Marieke Musegaas and Ralf Peeters at Maastricht University. Original graphic design and artwork by Henrique Athayde.</p><p>Vector Table adapts the 2026 print game for online play. The original cards, rules and this adaptation are shared under <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener">CC BY-NC-SA 4.0</a>.</p><p><a href="https://www.linearalgebragame.eu/" target="_blank" rel="noopener">Original game website</a></p></div>');
@@ -120,9 +120,9 @@ function linkList(links,which,chosen) {
 }
 function reviewEditor(kind) {
   const objection=kind==='objection',revision=kind==='revise';
-  const label=objection?'Why is this answer wrong?':revision?'Your revised explanation':'Your '+kind+' explanation';
+  const label=kind==='agreement'?'Reason for agreeing (optional)':objection?'Why is this answer wrong?':revision?'Your revised explanation':'Your '+kind+' explanation';
   const placeholder=objection?'Point out the claim or give a counterexample.':'Explain how the cards connect.';
-  return '<div class="review-editor"><label>'+label+'<textarea id="response" maxlength="'+(objection?500:1200)+'" placeholder="'+placeholder+'">'+esc(reviewDraft)+'</textarea></label><div class="actions">'+btn('submitResponse',objection?'Submit objection':revision?'Submit revision':'Submit '+kind,'primary')+btn('cancelResponse','Cancel')+'</div></div>';
+  return '<div class="review-editor"><label>'+label+'<textarea id="response" maxlength="'+(objection?500:1200)+'" placeholder="'+placeholder+'">'+esc(reviewDraft)+'</textarea></label><div class="actions">'+btn('submitResponse',objection?'Submit objection':revision?'Submit revision':kind==='agreement'?'Confirm agreement':'Submit '+kind,'primary')+btn('cancelResponse','Cancel')+'</div></div>';
 }
 function review() {
   const p=state.pending,presenter=p.challenge?.by??state.turn,canVote=state.me!==presenter;
@@ -177,6 +177,11 @@ function briefReview(review) {
 function reviewResult(verdict) {
   return verdict==='verified'?['Accepted','accepted']:verdict==='incorrect'?['Rejected','declined']:['Needs review','pending'];
 }
+function publicReviews(entry){
+  if(!entry.reviews?.length)return '';
+  const rows=entry.reviews.map(v=>'<li><b>'+esc(state.players[v.by]?.name)+'</b> · '+({agree:'Agreed',disagree:'Disagreed',unsure:'Unsure'}[v.choice]||'Reviewed')+(v.reason?'<div>'+esc(v.reason)+'</div>':'')+'</li>').join('');
+  return '<details data-panel="votes-'+esc(entry.uid)+'"><summary>Player reviews ('+entry.reviews.length+')</summary><ul>'+rows+'</ul></details>';
+}
 function timeline() {
   const pending=state.pending,records=state.learning??[];
   const entries=pending&&!records.some(record=>record.uid===pending.uid)
@@ -185,7 +190,7 @@ function timeline() {
   return entries.slice().reverse().map(entry=>{
     const [label,tone]=entry.verdict?reviewResult(entry.verdict):['Submitted','submitted'];
     const name=state.players[entry.by]?.name,reason=briefReview(entry);
-    return '<article class="'+tone+'"><strong>'+label+'</strong>'+(name?' · '+esc(name):'')+'<p class="timeline-answer">'+esc(entry.submitted)+'</p>'+(reason?'<p class="hint timeline-reason">'+esc(reason)+'</p>':'')+'</article>';
+    return '<article class="'+tone+'"><strong>'+(entry.verdict?'AI · ':'')+label+'</strong>'+(name?' · '+esc(name):'')+'<p class="timeline-answer">'+esc(entry.submitted)+'</p>'+(reason?'<p class="hint timeline-reason">'+esc(reason)+'</p>':'')+publicReviews(entry)+'</article>';
   }).join('');
 }
 function practicePanel(lesson) {
@@ -204,10 +209,23 @@ function learningPanel() {
     (lesson.unavailable?'<p>'+esc(lesson.teachingError||'The worked example is pending. You can retry if it does not appear.')+'</p>'+btn('retryLesson','Retry learning example','secondary','data-lesson="'+esc(lesson.uid)+'"'):
       '<div class="connection-lesson-content"><div><h3>Connection theory</h3><p>'+esc(lesson.explanation)+'</p></div><div><h3>Worked example</h3><blockquote>'+esc(lesson.example)+'</blockquote></div></div>'+practicePanel(lesson))+'</section>';
 }
+function updateTurnClock(){
+  const clock=$('#turnClock');
+  if(!clock)return;
+  const seconds=Math.max(0,Math.ceil((state.turnDeadline-Date.now())/1000));
+  clock.textContent=Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')+' left';
+  clock.classList.toggle('urgent',seconds<=15);
+}
+setInterval(updateTurnClock,500);
 function game() {
   const over=['settle','over'].includes(state.phase),turn=state.players[state.turn];
   app.innerHTML=roomTop(over?'Final scores':'Round '+state.round)+'<section class="score-strip panel" aria-label="Scoreboard"><h2>Scoreboard</h2>'+seats()+'</section><div class="gamecolumns inplay"><div class="flow">'+(over?'<section class="winner"><span class="smallcap">Game complete</span><h2>'+(state.phase==='settle'?'Pending final review':state.options.coop?'Team total · '+state.players.reduce((n,p)=>n+p.score,0)+' / '+state.options.target:esc(state.winners.map(i=>state.players[i].name).join(' & '))+(state.winners.length===1?' wins!':' share the win!'))+'</h2>'+btn('new','Create another room')+'</section>':'<div class="turnbar"><b>'+esc(state.phase==='review'?'Table review':state.me===state.turn?'Your turn':turn.name+'’s turn')+'</b><span>'+state.options.mode+' · '+state.options.target+' pts'+(state.finishing?' · Final round':'')+'</span></div>')+drawBoard()+(over?'':state.phase==='review'?review()+hand():hand()+placement())+'</div><aside class="flow"><details class="panel compact-panel" data-panel="discussion"><summary>Table discussion</summary><div class="messages">'+(state.chat.length?state.chat.map(m=>'<p><b>'+esc(state.players[m.who].name)+'</b> '+esc(m.text)+'</p>').join(''):'<p class="hint">Ask a question or discuss a connection.</p>')+'</div><form id="chatForm"><input aria-label="Table message" id="chat" maxlength="500" placeholder="Message the table" value="'+esc(chat)+'"><button class="secondary">Send</button></form></details>'+'</aside></div>';
   const side=app.querySelector('aside'),recent=state.discoveries?.at(-1);
+  if(state.phase==='play'&&!state.solo&&state.turnDeadline){
+    app.querySelector('.turnbar').insertAdjacentHTML('beforeend','<time id="turnClock" title="Turn passes at zero"></time>');
+    updateTurnClock();
+  }
+  if(state.lastTimeout)side.insertAdjacentHTML('beforeend','<p class="hint">Last timeout · '+esc(state.players[state.lastTimeout.by].name)+' passed in round '+state.lastTimeout.round+'.</p>');
   if(state.me===0&&state.phase==='play'&&state.turn!==0&&!state.players[state.turn].online)app.querySelector('.turnbar').insertAdjacentHTML('afterend',btn('skipTurn','Skip absent player’s turn','secondary'));
   if(state.learning?.length)app.querySelector('.inplay').insertAdjacentHTML('afterend',learningPanel());
   if(state.phase==='play'&&state.turn===state.me){
@@ -368,6 +386,7 @@ document.addEventListener('click',async e=>{
       await move({type:'play',id:selected,x,y,links:chosenLinks,text:explanation});return;
     }
     case 'approve':case 'reject':case 'unsure':{
+      if(action==='approve'&&!state.solo){responseType='agreement';reviewDraft='';render();$('#response')?.focus();return;}
       if(action==='reject'){responseType='objection';reviewDraft='';render();$('#response')?.focus();return;}
       await move({type:'vote',choice:action==='approve'?'agree':'unsure',links:action==='approve'?(state.solo?state.pending.links.map(l=>l.pos):reviewLinks):[]});return;
     }
@@ -381,6 +400,7 @@ document.addEventListener('click',async e=>{
     case 'cancelResponse':responseType='';render();return;
     case 'submitResponse':{
       const text=reviewDraft.trim(),objection=responseType==='objection';
+      if(responseType==='agreement'){if(await move({type:'vote',choice:'agree',links:reviewLinks,text})){responseType='';reviewDraft='';render();}return;}
       if(text.length<(objection?5:1)){notify(objection?'Give a mathematical reason or counterexample.':'Write your explanation.');$('#response')?.focus();return;}
       if(await move(objection?{type:'vote',choice:'disagree',text,links:[]}:{type:responseType,text})){responseType='';reviewDraft='';render();}
       return;

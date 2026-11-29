@@ -319,3 +319,16 @@ test('solo opponent objections require a reason and can reject the move without 
   assert.equal(result.state.learning[0].verdict,'incorrect');
   assert.equal(result.state.learning[0].by,1);
 });
+
+test('turn expires once without taking cards or points and pauses during review',async()=>{
+ const {syncTurnClock}=await import('./game.js');
+ const s=room(6),deadline=s.turnDeadline,hand=[...s.players[s.turn].hand],who=s.turn;
+ assert.ok(deadline>Date.now());
+ assert.equal(syncTurnClock(s,deadline-1),false);
+ assert.equal(syncTurnClock(s,deadline),true);
+ assert.equal(s.turn,(who+1)%6);
+ assert.deepEqual(s.players[who].hand,hand);
+ assert.equal(s.players[who].score,0);
+ play(s);
+ assert.equal(syncTurnClock(s,Date.now()+360000),false);
+});
