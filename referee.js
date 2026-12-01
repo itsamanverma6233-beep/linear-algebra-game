@@ -67,6 +67,20 @@ Return JSON with reason, connections [{index,status:"supported"|"false"|"missing
       try{return validateReview(result,evidence);}catch(error){if(error.name!=='RuleError'||attempt)throw error;invalid=error.message;}
     }
   };
+  const finalSoloCheck=async()=>{
+    const final=await check([
+      {role:'system',content:instruction+' This is the final solo recheck. Read the original submission independently. For each link, identify the specific claim and verify it against the exact card premises. State the decisive mathematical fact or the specific claim or assumption that remains unsupported. If the connection cannot be established, distinguish insufficient evidence from a false statement.'},
+      messages[1]
+    ]);
+    if(final.verdict!=='unresolved')return {...final,rechecked:true};
+    // A move must establish the claimed links to earn points. An inconclusive
+    // answer cannot be certified as mathematically false.
+    const uncertain=final.connections.find(connection=>connection.status==='uncertain');
+    const objection=final.objections.find(item=>item.status==='uncertain');
+    const summary=uncertain?.reason??objection?.reason??'The recheck could not find wording in the submitted answer that establishes the claimed connection.';
+    return {...final,verdict:'incorrect',rechecked:true,summary,reason:summary+'\n'+final.reason};
+  };
+  if(p.recheckSolo)return finalSoloCheck();
   let first=await check(messages);
   if(first.verdict==='incorrect'&&first.connections.length===1&&first.connections[0].status==='missing'&&first.objections.every(o=>o.status==='invalid')){
     // Give a short single-link answer a fresh reading before rejecting it as missing.
@@ -74,13 +88,14 @@ Return JSON with reason, connections [{index,status:"supported"|"false"|"missing
       {role:'system',content:instruction+' Re-read the submission for any specific relationship it actually states, including an indirect or unusual one. A difference from a typical textbook explanation is never grounds for rejection.'},
       messages[1]
     ]);
-    if(reread.verdict!=='verified')return first;
+    if(reread.verdict!=='verified')return p.resolveSolo&&reread.verdict==='unresolved'?finalSoloCheck():first;
     first=reread;
   }
-  if(first.verdict!=='verified')return first;
+  if(first.verdict!=='verified')return p.resolveSolo&&first.verdict==='unresolved'?finalSoloCheck():first;
   // Independently audit only proposed approvals to reduce false acceptance.
   const audit=[{role:'system',content:instruction+' Perform a fresh skeptical audit. Check the actual stated link using the card premises. Look for a genuine mathematical counterexample, and apply the same standard for a concise direct consequence.'},{role:'user',content:JSON.stringify(evidence)}];
   const second=await check(audit);
+  if(second.verdict!=='verified'&&p.resolveSolo)return finalSoloCheck();
   if(second.verdict!=='verified')return {...second,verdict:'unresolved',summary:'The AI could not verify the explanation on its second check.',reason:'The second AI check could not verify the explanation. No points were awarded.\n'+second.reason};
   return first;
 }
@@ -131,6 +146,12 @@ export function storeLearning(s,p,ruling,teaching){
     by:Number(by),at:v.at,choice:Array.isArray(v)?(v.length?'agree':'unsure'):v.choice,reason:v.objection||''
   }));
   const lesson={reviews,uid:p.uid??crypto.randomUUID(),cardId:p.id,neighborIds:p.links.map(l=>l.id),card:DECK[p.id].name,neighbors:p.links.map(l=>DECK[l.id].name),submitted:p.supportOffer?.text??p.challenge?.text??p.explanation,by:p.supportOffer?.text?p.supportOffer.by:p.challenge?.by??s.turn,placedBy:p.supportOffer?.text?s.turn:undefined,verdict:ruling.verdict,summary:ruling.summary,reason:ruling.reason,createdAt:p.startedAt??Date.now(),...(teaching??{unavailable:true}),attempts:{},revealed:{}};
-  if(!s.learning.some(l=>l.uid===lesson.uid))s.learning.push(lesson);
+  const previous=s.learning.find(l=>l.uid===lesson.uid);
+  if(!previous)s.learning.push(lesson);
+  else if(previous.verdict==='unresolved'&&ruling.rechecked){
+    Object.assign(previous,{verdict:ruling.verdict,summary:ruling.summary,reason:ruling.reason});
+    if(previous.unavailable&&teaching)Object.assign(previous,teaching,{unavailable:false});
+    return previous;
+  }
   return lesson;
 }

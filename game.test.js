@@ -449,3 +449,43 @@ test('skipping or timing out a Supporter opportunity returns the card and starts
    assert.equal(Object.keys(s.board).length,1);
  }
 });
+
+test('an unresolved solo explanation is automatically rechecked and settled either way',async()=>{
+ for(const confirmed of [true,false]){
+   const s=createRoom('SOLOAA','Learner','human');startSolo(s);play(s);
+   const uid=s.pending.uid,placement=s.pending.x+','+s.pending.y,card=s.pending.id;
+   let checks=0;
+   await soloStep(s,{type:'soloNext'},'test',async messages=>{
+     const evidence=JSON.parse(messages[1].content);
+     if(messages[0].content.startsWith('You teach'))throw Error('Teaching unavailable in this test');
+     if(messages[0].content.includes('final solo recheck'))checks++;
+     const supported=checks&&confirmed;
+     return {reason:'Check whether the relationship follows.',connections:evidence.requiredConnections.map(({index})=>({
+       index,status:supported?'supported':'uncertain',quote:supported?evidence.submittedExplanation:'',
+       reason:supported?'The stated relationship follows from the card.':'The argument leaves the dimensions unspecified.'
+     })),objections:[]};
+   });
+   const lesson=s.learning.find(l=>l.uid===uid);
+   assert.equal(checks,1);
+   assert.equal(lesson.verdict,confirmed?'verified':'incorrect');
+   assert.match(lesson.summary,confirmed?/follows/:/dimensions unspecified/);
+   assert.equal(s.board[placement],confirmed?card:undefined);
+   assert.equal(s.turn,1);
+   assert.equal(s.phase,'play');
+ }
+});
+
+test('solo recheck resolves a disagreement between the two approval checks',async()=>{
+ const p={id:3,links:[{id:4}],explanation:'A row of a matrix is a horizontal list of entries.',resolveSolo:true};
+ let checks=0;
+ const result=await assessExplanation(p,'test',async messages=>{
+   assert.equal(JSON.parse(messages[1].content).submittedExplanation,p.explanation);
+   checks++;
+   if(checks===3)assert.match(messages[0].content,/final solo recheck/);
+   const supported=checks!==2;
+   return {reason:'The explanation identifies a matrix row.',connections:[{index:0,status:supported?'supported':'uncertain',quote:p.explanation,reason:'A row is horizontal.'}],objections:[]};
+ });
+ assert.equal(checks,3);
+ assert.equal(result.verdict,'verified');
+ assert.equal(result.rechecked,true);
+});

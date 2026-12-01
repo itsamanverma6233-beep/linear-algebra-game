@@ -20,7 +20,7 @@ const cardImg=(id,lazy=false)=>'<img draggable="false"'+(lazy?' loading="lazy" w
 const args=new URLSearchParams(location.search);
 let code=(args.get('room')||'').toUpperCase().slice(0,6),token='',state=null,revision=0,mode=code?'join':'create',page='play',busy=false,polling=false,lib=-1,search='',lastNotice;
 let practiceDrafts={},selectedLessonId='',presenceAt=0;
-let skipRequest=null,appealDraft=null;
+let skipRequest=null,appealDraft=null,lastSoloRecheck='';
 let cheatQuery='',cheatModule=-1;
 let name='',selected=null,cell=null,exchanging=false,explanation='',chosenLinks=null,reviewLinks=null,chat='',opts=null,reviewDraft='',responseType='',lastUpdate='',boardPosition=null;
 function getSaved(k) {try{return localStorage.getItem('vt:'+k)||'';}catch{return '';}}
@@ -226,6 +226,8 @@ function soloOpponentReview(p) {
   if(p.stage==='checking'){
     controls='<p role="status">Checking the answer'+(p.objections?.length?' and your objection':'')+'…</p>';
     if(p.reviewJob?.expires<Date.now())controls+=btn('referee','Resume review','primary');
+  }else if(p.ruling?.verdict==='unresolved'){
+    controls='<p role="status">Rechecking the submitted connection…</p>';
   }else if(p.stage){
     controls='<p>'+esc(p.aiError||briefReview(p.ruling))+'</p><div class="actions">'+(p.aiError?btn('referee','Retry review','primary'):'')+btn('skipSoloReview','Continue without points')+'</div>';
   }else if(responseType==='objection'){
@@ -318,6 +320,17 @@ function game() {
   if(state.solo){
     const discussion=$('#chatForm').closest('details');discussion.querySelector('summary').textContent='Ask your AI tutor';$('#chat').placeholder='Ask for a hint or example';
     
+    if(state.phase==='review'&&state.pending.stage&&!state.pending.aiError){
+      const pending=state.pending;
+      const action=state.turn===1&&pending.ruling?.verdict==='unresolved'?'referee':
+        state.turn===0&&state.learning?.some(lesson=>lesson.uid===pending.uid&&lesson.verdict==='unresolved')?'soloNext':null;
+      const key=code+'/'+pending.uid;
+      if(action&&lastSoloRecheck!==key)setTimeout(()=>{
+        if(busy||state?.pending?.uid!==pending.uid||lastSoloRecheck===key)return;
+        lastSoloRecheck=key;
+        move({type:action});
+      },150);
+    }
     const pendingTurn=state.phase==='play'&&state.turn===1||state.phase==='review'&&state.turn===0&&!state.pending.stage;
     if(pendingTurn){app.querySelector('.turnbar').insertAdjacentHTML('afterend','<div class="turnbar" role="status">Thinking through the connection… '+btn('soloNext','Retry tutor')+'</div>');
       setTimeout(()=>{if(!busy&&state===scheduled)move({type:'soloNext'});},150);const scheduled=state;}

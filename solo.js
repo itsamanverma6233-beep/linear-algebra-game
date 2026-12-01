@@ -43,15 +43,16 @@ export async function soloStep(s,a,secret,ask=tutorJson){
   if(s.phase==='review'&&s.turn===0){
     const p=s.pending;
     try{
-      const ruling=await assessExplanation(p,secret,ask);
-      let teaching;try{teaching=await teachConnection({...p,compactLesson:true},ruling,secret,ask);}catch{}
+      const previous=s.learning?.find(lesson=>lesson.uid===p.uid);
+      const ruling=await assessExplanation({...p,resolveSolo:true,recheckSolo:previous?.verdict==='unresolved'},secret,ask);
+      let teaching;if(!previous?.example)try{teaching=await teachConnection({...p,compactLesson:true},ruling,secret,ask);}catch{}
       storeLearning(s,p,ruling,teaching);
       const answer={correct:ruling.verdict==='verified',text:ruling.reason};
       delete p.aiError;
       s.feedback=ruling.summary??answer.text;
       s.log.push('Tutor feedback · '+answer.text);
       if(answer.correct)finishReview(s,p.links);
-      else if(p.revised&&ruling.verdict==='incorrect')finishReview(s,[]);
+      else if((p.revised||ruling.rechecked)&&ruling.verdict==='incorrect')finishReview(s,[]);
       else {p.stage='learn';s.log.push('Revise your explanation · '+answer.text);}
     }catch(error){p.stage='learn';p.aiError=true;s.feedback=error.name==='RuleError'?error.message:'AI feedback is unavailable. Retry feedback or withdraw the card.';}
     return;

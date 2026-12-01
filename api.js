@@ -62,6 +62,9 @@ export async function api(request,db,secret,services={}) {
       else if(a.type==='referee'){
         requireThat(s.phase==='review'&&s.pending?.stage,'No AI review is waiting.');
         requireThat(s.pending.stage!=='supporter'&&(!s.pending.supportOffer||s.pending.supportOffer.by===me),'Only the supporter can retry their explanation.');
+        if(s.solo&&s.turn===1&&s.pending.ruling?.verdict==='unresolved'){
+          s.pending.recheckSolo=true;delete s.pending.ruling;
+        }
         requireThat(!s.pending.ruling,'This review is complete. Save an unresolved appeal for reference review.');
         if(!s.pending.reviewJob||s.pending.reviewJob.expires<Date.now()){delete s.pending.reviewJob;s.pending.stage='checking';delete s.pending.aiError;}
       }else if(a.type==='retryLesson'){
@@ -78,7 +81,7 @@ export async function api(request,db,secret,services={}) {
       const p=s.pending;
       if(s.phase==='review'&&p&&['checking','dispute'].includes(p.stage)&&!p.ruling&&!p.aiError&&(!p.reviewJob||p.reviewJob.expires<Date.now())){
         p.uid??=crypto.randomUUID();p.stage='checking';p.reviewJob={id:crypto.randomUUID(),expires:Date.now()+360000};
-        job={uid:p.uid,id:p.reviewJob.id,p:{...structuredClone(p),compactLesson:true}};
+        job={uid:p.uid,id:p.reviewJob.id,p:{...structuredClone(p),compactLesson:true,resolveSolo:s.solo}};
         s.log.push('AI review started · checking the submitted explanation and every objection.');
       }
       if((await write(s,row.revision)).meta.changes){committed=true;break;}
@@ -96,7 +99,9 @@ export async function api(request,db,secret,services={}) {
         delete p.reviewJob;
         if(error){p.stage='dispute';p.aiError=error;s.log.push('AI review needs a retry · '+error);}
         else{
-          p.ruling=ruling;p.stage='dispute';storeLearning(s,p,ruling);
+          p.ruling=ruling;p.stage='dispute';
+          const lesson=storeLearning(s,p,ruling);
+          if(!lesson.unavailable)job.preserveLesson=true;
           s.log.push('AI decision · '+ruling.verdict+' · '+ruling.reason);
           if(ruling.verdict!=='unresolved'||p.supportOffer)finishReview(s,ruling.verdict==='verified'?p.links:[]);
         }
@@ -104,7 +109,7 @@ export async function api(request,db,secret,services={}) {
       }
       requireThat(saved,'The table is busy. Retry the AI review after its timer expires.');
       // Commit the verdict and score before requesting the optional teaching example.
-      if(committedRuling){
+      if(committedRuling&&!job.preserveLesson){
         let teaching,teachingError;
         try{teaching=await (services.teach??teachConnection)(job.p,ruling,secret);}
         catch(error){teachingError=error.name==='RuleError'&&error.message.includes('usage limit')?'The AI reached its usage limit. Try again later.':'The worked example could not be checked. Try generating it again.';}
