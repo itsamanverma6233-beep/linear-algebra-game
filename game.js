@@ -92,12 +92,12 @@ export function syncTurnClock(s,now=Date.now()){
   advance(s);
   return true;
 }
-export function finishReview(s,links) {
+export function finishReview(s,links,{allowSupport=true,unresolved=false}={}) {
   const p=s.pending,active=s.players[s.turn];
   if (!links.length&&p.challenge) {
     p.challenge=null;p.votes={};p.stage=null;p.uid=crypto.randomUUID();delete p.ruling;delete p.reviewJob;log(s,'The challenge was declined. Review the original explanation.');return;
   }
-  if(!links.length&&s.options.support&&!s.solo&&!p.supportOffer&&!p.support){
+  if(!links.length&&allowSupport&&s.options.support&&!s.solo&&!p.supportOffer&&!p.support){
     p.supportOffer={by:(s.turn+1)%s.players.length,originalUid:p.uid,reason:p.ruling?.summary??p.ruling?.reason,expires:Date.now()+120000};
     p.stage='supporter';
     log(s,s.players[p.supportOffer.by].name+' can explain the previous placement as Supporter.');
@@ -119,7 +119,7 @@ export function finishReview(s,links) {
     const drawn=take(s);
     if (drawn!==undefined) active.hand.push(drawn);
     log(s,'Accepted · '+s.players[receiver].name+' scored '+total+' with '+DECK[p.id].name+'.'+(p.support&&!p.challenge?' '+s.players[p.support.by].name+' earned 2 for support.':''));
-  } else log(s,'Declined · '+active.name+' took '+DECK[p.id].name+' back into hand.');
+  } else log(s,(unresolved?'Unresolved':'Declined')+' · '+active.name+' took '+DECK[p.id].name+' back into hand.');
   advance(s);
 }
 export function act(s,who,a) {

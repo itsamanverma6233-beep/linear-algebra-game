@@ -234,6 +234,9 @@ test('API merges simultaneous votes and chat during AI work, checks a written ob
  assert.deepEqual(reviewed.objections,[objection]);
  release();await teachingBegan;
  const scored=await send(0);assert.equal(scored.state.phase,'play');assert.equal(scored.state.learning[0].verdict,'incorrect');
+ const duplicateLesson=await send(2,{type:'retryLesson',lessonId:scored.state.learning[0].uid});
+ assert.equal(duplicateLesson.status,200);
+ assert.ok(duplicateLesson.state.learning[0].teachingJob);
  for(let seat=0;seat<6;seat++){
    const result=await send(seat),reviews=result.state.learning[0].reviews;
    assert.equal(reviews.length,5);
@@ -488,4 +491,62 @@ test('solo recheck resolves a disagreement between the two approval checks',asyn
  assert.equal(checks,3);
  assert.equal(result.verdict,'verified');
  assert.equal(result.rechecked,true);
+});
+
+test('a rate-limited six-seat table can use peer votes without retrying AI or losing reviews',async()=>{
+ const sqlite=new DatabaseSync(':memory:');sqlite.exec(readFileSync(new URL('./drizzle/0000_game_rooms.sql',import.meta.url),'utf8'));
+ const db={prepare:s=>({bind:(...args)=>({first:()=>sqlite.prepare(s).get(...args),run:()=>({meta:sqlite.prepare(s).run(...args)})})})};
+ let calls=0;
+ const services={assess:async()=>{calls++;throw Object.assign(new Error('The AI reached its usage limit.'),{name:'RuleError',retryAt:Date.now()+60000});},teach:async()=>assert.fail('Table voting needs no AI teaching request')};
+ const send=async(i,a)=>{const r=await api(new Request('http://table/api/ABCDEF',{method:a?'POST':'GET',headers:{Authorization:'Bearer '+String(i+1).repeat(48)},body:a?JSON.stringify(a):undefined}),db,'test',services);return {status:r.status,...await r.json()};};
+ let d=await send(0,{type:'create',name:'Host'});
+ for(let i=1;i<6;i++)d=await send(i,{type:'join',name:'Seat '+i});
+ d=await send(0,{type:'start',options:{...d.state.options,fair:true,support:true},revision:d.revision});
+ const scenarios=[['verified',['agree','agree','agree','disagree','unsure']],['unresolved',['agree','disagree','agree','disagree','unsure']],['incorrect',['disagree','disagree','disagree','agree','unsure']]];
+ for(const [turn,[verdict,choices]] of scenarios.entries()){
+   d=await send(turn);
+   const score=d.state.players[turn].score;
+   const pos=available(d.state.board)[0], [x,y]=pos.split(',').map(Number);
+   d=await send(turn,{type:'play',id:d.state.hand[0],x,y,text:'Sample explanation.',revision:d.revision});
+   const submissionId=d.state.pending.uid, links=d.state.pending.links.map(l=>l.pos);
+   const gain=points(d.state.pending.id,d.state.pending.links);
+   const action={type:'tableDecision',submissionId,revision:d.revision};
+   assert.equal((await send(turn,action)).status,400);
+   for(const [index,choice] of choices.entries())d=await send((turn+index+1)%6,{type:'vote',choice,text:choice==='disagree'?'Check the premise.':'',links:choice==='agree'?links:[],submissionId,revision:d.revision});
+   assert.ok(d.state.pending.aiError);
+   assert.equal((await send(turn,{...action,type:'referee'})).status,400);
+   assert.equal((await send((turn+1)%6,action)).status,400);
+   d=await send(turn,action);
+   assert.equal(d.status,200);
+   assert.equal(d.state.phase,'play');
+   assert.equal(d.state.learning.at(-1).decisionBy,'table');
+   assert.equal(d.state.learning.at(-1).verdict,verdict);
+   assert.equal(d.state.learning.at(-1).reviews.length,5);
+   assert.equal(d.state.players[turn].score,score+(verdict==='verified'?gain:0));
+   assert.equal(d.state.board[pos]!==undefined,verdict==='verified');
+   assert.equal((await send(turn,action)).status,409);
+ }
+ assert.equal(calls,3);
+});
+
+test('temporary network failures and invalid response bodies recover within one extra AI call',async()=>{
+ const {tutorJson}=await import('./referee.js');
+ for(const first of [()=>{throw Error('Network error');},()=>new Response(null,{status:503}),()=>Response.json({choices:[{message:{content:'{broken'}}]})]){
+   let calls=0;
+   const answer=await tutorJson([],'test',async()=>++calls===1?first():Response.json({choices:[{message:{content:'{"text":"Recovered"}'}}]}));
+   assert.equal(answer.text,'Recovered');assert.equal(calls,2);
+ }
+ let calls=0;
+ await assert.rejects(tutorJson([],'test',async()=>{calls++;return new Response(null,{status:429,headers:{'Retry-After':'30'}});}),/30 seconds/);
+ assert.equal(calls,1);
+});
+
+test('a hint has a free revision fallback when the provider is unavailable',async()=>{
+ const {giveHint}=await import('./hints.js');
+ const s=room(2);
+ await giveHint(s,0,undefined);
+ assert.ok(s.hints[0].topic);
+ assert.equal(s.players[0].score,0);
+ assert.equal(view(s,0).hintsLeft,3);
+ assert.equal(view(s,1).hint,undefined);
 });

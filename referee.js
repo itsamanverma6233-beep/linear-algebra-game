@@ -106,24 +106,42 @@ export async function judge(s,who,secret,send=fetch){
   return assessExplanation(p,secret,(messages,key,unused,options)=>tutorJson(messages,key,send,options));
 }
 
+let groqRetryAt=0;
+function groqLimit(retryAt){
+  const seconds=Math.max(1,Math.ceil((retryAt-Date.now())/1000));
+  const wait=seconds<60?seconds+' seconds':Math.ceil(seconds/60)+' minutes';
+  const error=Object.assign(new Error('The AI reached its usage limit. Retry in about '+wait+'.'),{name:'RuleError',retryAt,providerUnavailable:true});
+  throw error;
+}
 export async function tutorJson(messages,secret,send=fetch,options={}){
-  requireThat(secret,'Groq is awaiting activation. Retry when the referee is available.');
-  let response;
+  if(!secret)throw Object.assign(new Error('The AI is not configured for this game.'),{name:'RuleError',providerUnavailable:true});
+  if(send===fetch&&groqRetryAt>Date.now())groqLimit(groqRetryAt);
+  let message;
   for(let attempt=0;attempt<2;attempt++){
-    try{response=await send('https://api.groq.com/openai/v1/chat/completions',{method:'POST',signal:AbortSignal.timeout(22000),headers:{Authorization:'Bearer '+secret,'Content-Type':'application/json'},body:JSON.stringify({model:'openai/gpt-oss-120b',reasoning_effort:'low',temperature:0,max_completion_tokens:1000,response_format:{type:'json_object'},messages,...options})});}catch{response=undefined;}
-    if(response&&![500,502,503,504].includes(response.status))break;
+    let response;
+    try{response=await send('https://api.groq.com/openai/v1/chat/completions',{method:'POST',signal:AbortSignal.timeout(12000),headers:{Authorization:'Bearer '+secret,'Content-Type':'application/json'},body:JSON.stringify({model:'openai/gpt-oss-120b',reasoning_effort:'low',temperature:0,max_completion_tokens:1000,response_format:{type:'json_object'},messages,...options})});}catch{}
+    if(response?.status===429){
+      const seconds=Number(response.headers.get('Retry-After'));
+      const retryAt=Date.now()+1000*(Number.isFinite(seconds)&&seconds>0?seconds:30);
+      if(send===fetch)groqRetryAt=Math.max(groqRetryAt,retryAt);
+      groqLimit(retryAt);
+    }
+    if(response?.ok){
+      try{
+        const body=await response.json(),ruling=JSON.parse(body.choices[0].message.content);
+        if(ruling&&typeof ruling==='object'&&!Array.isArray(ruling))return ruling;
+      }catch{}
+      message='The AI returned an incomplete response. Try again.';
+    }else{
+      if(response&&![408,500,502,503,504].includes(response.status))throw Object.assign(new Error('The AI service could not process this request. Try again later.'),{name:'RuleError',providerUnavailable:true});
+      message='The AI service is temporarily unavailable. Try again shortly.';
+    }
+    if(attempt===0){
+      await new Promise(resolve=>setTimeout(resolve,350+Math.random()*250));
+      if(send===fetch&&groqRetryAt>Date.now())groqLimit(groqRetryAt);
+    }
   }
-  requireThat(response,'Groq could not be reached. Try again shortly.');
-  if(response.status===429){
-    const delay=Number(response.headers.get('Retry-After'));
-    const wait=Number.isFinite(delay)&&delay>0?' Retry in about '+Math.ceil(delay)+' seconds.':' Retry later.';
-    requireThat(false,'Groq reached its usage limit.'+wait+' No unverified points are awarded. You can also save the appeal.');
-  }
-  requireThat(response.ok,'Groq is unavailable. Save the appeal or try again.');
-  let ruling;
-  try{const body=await response.json();ruling=JSON.parse(body.choices[0].message.content);}catch{}
-  requireThat(ruling && typeof ruling==='object','The tutor response was incomplete. Please retry.');
-  return ruling;
+  throw Object.assign(new Error(message),{name:'RuleError',providerUnavailable:true});
 }
 
 export async function teachConnection(p,ruling,secret,ask=tutorJson){
@@ -145,7 +163,7 @@ export function storeLearning(s,p,ruling,teaching){
   const reviews=Object.entries(p.votes??{}).map(([by,v])=>({
     by:Number(by),at:v.at,choice:Array.isArray(v)?(v.length?'agree':'unsure'):v.choice,reason:v.objection||''
   }));
-  const lesson={reviews,uid:p.uid??crypto.randomUUID(),cardId:p.id,neighborIds:p.links.map(l=>l.id),card:DECK[p.id].name,neighbors:p.links.map(l=>DECK[l.id].name),submitted:p.supportOffer?.text??p.challenge?.text??p.explanation,by:p.supportOffer?.text?p.supportOffer.by:p.challenge?.by??s.turn,placedBy:p.supportOffer?.text?s.turn:undefined,verdict:ruling.verdict,summary:ruling.summary,reason:ruling.reason,createdAt:p.startedAt??Date.now(),...(teaching??{unavailable:true}),attempts:{},revealed:{}};
+  const lesson={reviews,uid:p.uid??crypto.randomUUID(),cardId:p.id,neighborIds:p.links.map(l=>l.id),card:DECK[p.id].name,neighbors:p.links.map(l=>DECK[l.id].name),submitted:p.supportOffer?.text??p.challenge?.text??p.explanation,by:p.supportOffer?.text?p.supportOffer.by:p.challenge?.by??s.turn,placedBy:p.supportOffer?.text?s.turn:undefined,verdict:ruling.verdict,decisionBy:ruling.decisionBy,summary:ruling.summary,reason:ruling.reason,createdAt:p.startedAt??Date.now(),...(teaching??{unavailable:true}),attempts:{},revealed:{}};
   const previous=s.learning.find(l=>l.uid===lesson.uid);
   if(!previous)s.learning.push(lesson);
   else if(previous.verdict==='unresolved'&&ruling.rechecked){

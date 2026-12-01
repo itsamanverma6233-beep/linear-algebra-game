@@ -117,7 +117,7 @@ function handActions(){
   return '<div class="hand-actions">'+exchange+hint+'</div>'+
     (canExchange?'':'<p class="hint">No replacement cards are available.</p>')+
     (exchanging?btn('cancelPass','Cancel exchange','textbtn'):'')+
-    (state.hint?'<div class="hintcard"><b>'+math(DECK[state.hint.id].name)+' at space ('+state.hint.x+', '+state.hint.y+')</b><p>'+math(state.hint.text)+'</p></div>':'');
+    (state.hint?'<div class="hintcard"><b>'+(state.hint.topic?esc('Free revision hint · '+state.hint.topic):math(DECK[state.hint.id].name)+' at space ('+state.hint.x+', '+state.hint.y+')')+'</b><p>'+math(state.hint.text)+'</p></div>':'');
 }
 function drawBoard() {
   const b=state.board,p=state.pending,empty=available(b),all=[...Object.keys(b),...empty];
@@ -182,7 +182,7 @@ function review() {
   if(p.stage){
     const ids=[p.id,...p.links.map(l=>l.id)],modules=[...new Set(ids.map(id=>DECK[id].module))];
     return '<section class="panel learning review-panel"><h2>'+(p.stage==='learn'?'Learn together':'Resolve the dispute')+'</h2><p>'+esc(DECK[p.id].name)+' with '+p.links.map(l=>esc(DECK[l.id].name)).join(', ')+'</p><blockquote>'+math(p.challenge?.text??p.explanation)+'</blockquote>'+
-      (p.aiError?'<p>'+esc(p.aiError)+'</p>':'')+(p.objections?.map(o=>'<p><strong>Objection</strong> '+math(o)+'</p>').join('')||'<p>The table requested help.</p>')+
+      (p.aiError?'<p>'+esc(p.aiError)+'</p><p class="hint">You can retry AI review or use the table’s existing votes. A connection needs a majority of reviewers to earn points.</p>':'')+(p.objections?.map(o=>'<p><strong>Objection</strong> '+math(o)+'</p>').join('')||'<p>The table requested help.</p>')+
       modules.map(m=>'<details><summary>'+MODULES[m]+' hint</summary><p>'+math(lessons[m][0]+' '+lessons[m][1])+'</p>'+(p.worked?'<blockquote>'+math(lessons[m][2])+'</blockquote>':'')+'</details>').join('')+
       '<p><a href="https://textbooks.math.gatech.edu/ila/" target="_blank" rel="noopener">Consult Interactive Linear Algebra</a></p>'+
       (p.rescue?'<blockquote><strong>Rescue hint</strong><br>'+math(p.rescue)+'</blockquote>':'')+
@@ -190,6 +190,7 @@ function review() {
       '<div class="actions">'+(!p.worked&&state.me===presenter?btn('worked','Reveal module examples (half credit)'):'')+
       (state.me!==presenter&&state.rescues?btn('rescue','Spend rescue token'):'')+
       (p.aiError?btn('referee','Retry AI review','primary'):'')+
+      (p.aiError&&state.me===presenter?btn('tableDecision','Finish with table votes'):'')+
       (state.me===presenter?(p.stage==='learn'||p.ruling?.verdict==='unresolved'?btn('revise','Revise explanation','primary'):'')+btn('defer','Save appeal and continue'):'')+'</div>'+(['revise','rescue'].includes(responseType)?reviewEditor(responseType):'')+'</section>';
   }
   const voted=Object.hasOwn(p.votes,state.me);
@@ -275,11 +276,11 @@ function timeline() {
       const text=entry.kind==='exchange'?'exchanged '+entry.count+' card'+(entry.count===1?'':'s')+' and passed':entry.kind==='timeout'?'ran out of time and passed':entry.kind==='skipped'?'had their turn skipped':'passed their turn';
       return '<article class="move-entry turn-event"><strong>'+esc(name)+'</strong> '+text+'<p class="hint">Round '+entry.round+(entry.kind==='exchange'?' (replacement drawn)':entry.kind==='timeout'?' (cards and score kept)':' (cards kept)')+'</p></article>';
     }
-    const [label,tone]=entry.verdict?reviewResult(entry.verdict):['Submitted','submitted'];
+    const [label,tone]=entry.verdict?(entry.decisionBy==='table'&&entry.verdict==='unresolved'?['Unresolved','pending']:reviewResult(entry.verdict)):['Submitted','submitted'];
     const name=state.players[entry.by]?.name||'Player',reason=briefReview(entry);
     const source=entry.placedBy===undefined?'':' explained a card placed by '+esc(state.players[entry.placedBy].name);
     const awarded=entry.pointsAwarded===undefined?'':'<p class="timeline-reason">'+esc(name)+' earned '+entry.pointsAwarded+' points.</p>';
-    const decision=entry.verdict?'<div class="ai-decision '+tone+'"><strong>'+label+(tone==='pending'?'':' by AI')+'</strong>'+(reason?'<p class="timeline-reason">'+math(reason)+'</p>':'')+awarded+'</div>':'<p class="hint timeline-waiting" role="status">'+esc(entry.waiting)+'</p>';
+    const decision=entry.verdict?'<div class="ai-decision '+tone+'"><strong>'+label+(entry.decisionBy==='table'?' by table vote':tone==='pending'?'':' by AI')+'</strong>'+(reason?'<p class="timeline-reason">'+math(reason)+'</p>':'')+awarded+'</div>':'<p class="hint timeline-waiting" role="status">'+esc(entry.waiting)+'</p>';
     return '<article class="move-entry"><strong>'+esc(name)+(source||' submitted')+'</strong>'+(entry.card?'<p class="timeline-concepts">'+math(entry.card)+' with '+entry.neighbors.map(math).join(', ')+'</p>':'')+'<p class="timeline-answer">'+math(entry.submitted)+'</p>'+publicReviews(entry)+decision+(entry.supportOutcome?'<p class="hint timeline-waiting">'+esc(entry.supportOutcome)+'</p>':'')+'</article>';
   }).join('');
 }
@@ -289,6 +290,12 @@ function practicePanel(lesson) {
   const answer=practiceDrafts[lesson.uid]??lesson.attempt?.text??'';
   return '<details data-panel="practice-'+esc(lesson.uid)+'"><summary>Optional practice question</summary><p>'+math(lesson.question)+'</p><label>Your private answer<textarea id="practiceAnswer" '+attrs+' maxlength="1200">'+esc(answer)+'</textarea></label><div class="actions">'+btn('practice','Submit &amp; compare','primary',attrs)+btn('revealPractice','Show worked solution','secondary',attrs)+'</div>'+(lesson.solution?'<blockquote>'+math(lesson.solution)+'</blockquote>':'')+'</details>';
 }
+function lessonFallback(lesson) {
+  const modules=[...new Set([lesson.cardId,...(lesson.neighborIds??[])].map(id=>DECK[id]?.module).filter(m=>m!==undefined))];
+  const loading=lesson.teachingJob?.expires>Date.now();
+  const examples=modules.map(m=>'<details><summary>'+esc(MODULES[m])+' revision example</summary><p>'+math(lessons[m][0])+'</p><div class="lesson-example">'+math(lessons[m][2])+'</div></details>').join('');
+  return '<p>'+esc(loading?'Preparing the theory and worked example…':lesson.teachingError||'The AI worked example is unavailable.')+'</p>'+examples+(loading?'':btn('retryLesson','Retry learning example','secondary','data-lesson="'+esc(lesson.uid)+'"'));
+}
 function learningPanel() {
   const records=state.learning,lesson=records.find(l=>l.uid===selectedLessonId)||records.at(-1);
   const options=records.map((record,index)=>({record,index})).reverse().map(({record,index})=>
@@ -297,7 +304,7 @@ function learningPanel() {
   return '<section class="panel lesson-panel connection-lesson"><h2>Learn from this connection</h2>'+
     (records.length>1?'<label>Choose a connection<select id="lessonSelect">'+options+'</select></label>':'')+
     '<p class="lesson-concepts"><strong>'+math(lesson.card)+'</strong> with '+lesson.neighbors.map(math).join(', ')+'</p>'+
-    (lesson.unavailable?'<p>'+esc(lesson.teachingError||'Preparing the theory and worked example…')+'</p>'+btn('retryLesson','Retry learning example','secondary','data-lesson="'+esc(lesson.uid)+'"'):
+    (lesson.unavailable?lessonFallback(lesson):
       '<div class="connection-lesson-content"><div><h3>Theory behind the cards</h3><p>'+math(lesson.explanation)+'</p></div><div><h3>Worked example</h3><div class="lesson-example">'+math(lesson.example)+'</div></div></div>'+practicePanel(lesson))+'</section>';
 }
 function updateTurnClock(){
@@ -372,7 +379,7 @@ function apply(data) {
   state=next;revision=data.revision;render();
 }
 async function request(action,params='') {
-  const res=await fetch('./api/'+code+params,{method:action?'POST':'GET',headers:{Authorization:'Bearer '+token,...(action?{'Content-Type':'application/json'}:{})},body:action?JSON.stringify(action):undefined,cache:'no-store'});
+  let res;try{res=await fetch('./api/'+code+params,{method:action?'POST':'GET',headers:{Authorization:'Bearer '+token,...(action?{'Content-Type':'application/json'}:{})},body:action?JSON.stringify(action):undefined,cache:'no-store'});}catch{throw new Error('The connection dropped. Check the table before retrying.');}
   if(res.status===204)return null;
   let data;try{data=await res.json();}catch{throw new Error('The game server did not respond. Reconnect and try again.');}
   if(!res.ok){const err=new Error(data.error||'Please try again.');err.status=res.status;throw err;}
@@ -391,8 +398,8 @@ async function enter() {
 }
 async function move(action,errorTarget) {
   if(busy)return false;busy=true;
-  if(state?.pending&&['vote','referee','skipReviewer','supportAnswer','skipSupporter','challenge','worked','defer','revise'].includes(action.type))action={...action,submissionId:state.pending.uid};
-  reviewInFlight=['vote','referee','skipReviewer','supportAnswer','soloNext'].includes(action.type);
+  if(state?.pending&&['vote','referee','tableDecision','skipReviewer','supportAnswer','skipSupporter','challenge','worked','defer','revise'].includes(action.type))action={...action,submissionId:state.pending.uid};
+  reviewInFlight=['vote','referee','tableDecision','skipReviewer','supportAnswer','soloNext'].includes(action.type);
   try{const data=await request({...action,revision});apply(data);return true;}
   catch(e){if(e.status===409)await refresh(true);if(errorTarget)showInlineError(errorTarget,e.message);else notify(e.message);return false;}finally{busy=false;reviewInFlight=false;}
 }
@@ -496,7 +503,7 @@ document.addEventListener('click',async e=>{
       if(action==='reject'){responseType='objection';reviewDraft='';render();$('#response')?.focus();return;}
       await move({type:'vote',choice:action==='approve'?'agree':'unsure',links:action==='approve'?(state.solo?state.pending.links.map(l=>l.pos):reviewLinks):[]});return;
     }
-    case 'referee':await move({type:'referee'});return;
+    case 'referee':case 'tableDecision':await move({type:action});return;
     case 'skipSoloReview':
     case 'worked':case 'defer':await move({type:action});return;
     case 'revise':responseType='revise';reviewDraft=state.pending.challenge?.text??state.pending.explanation;render();$('#response')?.focus();return;
