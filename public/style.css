@@ -161,5 +161,25 @@ html{scroll-padding-top:calc(var(--header-height,70px) + 10px)}
 .guide-card-pair{display:flex;gap:14px;margin:14px 0}
 .guide-card-pair figure{margin:0;width:min(40%,144px)}
 .guide-card-pair figcaption{font-size:.84rem;margin-top:4px;color:#345b48}
-.home-rules{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px;margin:22px 0;padding:22px;border-radius:16px;background:#ede8f6}
-.home-rules h2,.home-rules p{margin:0}.home-rules p{margin-top:6px;max-width:62ch}
+
+.primary:enabled:hover{background:var(--deep)}
+.secondary:enabled:hover{background:#f2edf8;border-color:#bdacd7}
+button:focus-visible,summary:focus-visible{outline:3px solid #8469b2;outline-offset:2px}
+.tutor-prompts{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
+.tutor-prompts button{color:#503b76;font-size:.86rem;padding:6px 10px}
+#tutorStatus:empty{display:none}
+@media(max-width:700px){
+  .top .bar{row-gap:2px}
+  .bar nav{min-width:0}
+  .gamecolumns,.inplay,.inplay>.flow,.inplay>aside{min-width:0}
+  .filters{flex-wrap:wrap}
+  #chatForm{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px}
+  #chatForm input{min-width:0;margin:0}
+  .tutor-prompts button,#chatForm button,.visual-ballot label{min-height:44px}
+  .gamecolumns .actions{flex-wrap:wrap}
+  dialog{padding:16px;max-height:85dvh;overscroll-behavior:contain}
+}
+@media(max-width:420px){
+  .visual-ballot{display:flex;overflow-x:auto;scroll-snap-type:x proximity;padding-bottom:6px}
+  .visual-ballot>label{flex:0 0 132px;scroll-snap-align:start}
+}

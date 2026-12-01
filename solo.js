@@ -32,8 +32,11 @@ export async function soloStep(s,a,secret,ask=tutorJson){
     return {...result,text:result.text.trim().slice(0,1200)};
   };
   if(a.type==='chat'){
+    const recentChat=s.chat.slice(-4).map(m=>({speaker:m.who===0?'student':'tutor',text:m.text}));
+    const latest=s.learning?.at(-1);
+    const connection=s.pending?{card:DECK[s.pending.id].name,neighbors:s.pending.links.map(l=>DECK[l.id].name),explanation:s.pending.explanation}:latest?{card:latest.card,neighbors:latest.neighbors,explanation:latest.submitted,review:latest.summary}:null;
     act(s,0,a);
-    const answer=await teach('Answer the student’s linear algebra question about this table. Offer one next step. Write matrices as comma-separated bracketed rows, e.g. [[1,2],[3,4]], with no LaTeX.',{question:a.text,hand:s.players[0].hand.map(i=>DECK[i].name),board:Object.values(s.board).slice(-12).map(i=>DECK[i].name)});
+    const answer=await teach('Answer the student’s linear algebra question about this table. Offer one next step. Write matrices as comma-separated bracketed rows, e.g. [[1,2],[3,4]], with no LaTeX.',{question:a.text,recentChat,connection,hand:s.players[0].hand.map(i=>DECK[i].name),board:Object.values(s.board).slice(-12).map(i=>DECK[i].name)});
     act(s,1,{type:'chat',text:answer.text});return;
   }
   if(a.type==='soloSkip'){

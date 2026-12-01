@@ -714,3 +714,16 @@ test('three independent picks use submission order, and a multi-pick uses select
    assert.equal(s.board['0,0'],c);assert.equal(s.turnEvents[0].method,'earliest');
  }
 });
+
+test('solo tutor receives follow-up context and retains a complete longer reply',async()=>{
+ const s=createRoom('ABCDEF','Student','student');startSolo(s,'beginner');
+ act(s,0,{type:'chat',text:'What is rank?'});
+ s.learning=[{card:'Rank',neighbors:['Column Space'],submitted:'Rank is its dimension.',summary:'Valid definition.'}];
+ const reply='A useful calculation. '.repeat(40).trim();
+ await soloStep(s,{type:'chat',text:'Show me an example.'},'test',async messages=>{
+   const data=JSON.parse(messages[1].content);
+   assert.equal(data.connection.card,'Rank');assert.equal(data.recentChat[0].text,'What is rank?');
+   return {text:reply};
+ });
+ assert.equal(s.chat.at(-1).text,reply);
+});

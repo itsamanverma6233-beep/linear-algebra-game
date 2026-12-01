@@ -343,7 +343,7 @@ export function act(s,who,a) {
     requireThat(a.type==='chat','Finish reviewing this dispute first.');
   }
   if (a.type==='chat') {
-    const message=short(a.text);requireThat(message,'Write a message first.');
+    const message=short(a.text,s.solo&&who===1?1200:500);requireThat(message,'Write a message first.');
     s.chat.push({who,text:message});s.chat=s.chat.slice(-40);return;
   }
   if (['play','pass'].includes(a.type)) {

@@ -22,6 +22,7 @@ const cardImg=(id,lazy=false)=>'<img draggable="false"'+(lazy?' loading="lazy" w
 const args=new URLSearchParams(location.search);
 let code=(args.get('room')||'').toUpperCase().slice(0,6),token='',state=null,revision=0,mode=code?'join':'create',page='play',busy=false,polling=false,lib=-1,search='',lastNotice;
 let practiceDrafts={},selectedLessonId='',presenceAt=0;
+let tutorPending=false,tutorMessage='';
 let skipRequest=null,appealDraft=null,lastSoloRecheck='';
 let cheatQuery='',cheatModule=-1;
 let name='',selected=null,cell=null,exchanging=false,explanation='',chosenLinks=null,reviewLinks=null,chat='',opts=null,reviewDraft='',responseType='',lastUpdate='',boardPosition=null;
@@ -63,7 +64,7 @@ function home() {
   app.innerHTML=`<section class="hero"><div class="heroGrid"></div><div class="herocopy"><span class="heroTag">${icon('globe',14)} Solo & multiplayer</span><h1>Linear Algebra<br><em>Card Game</em></h1><p>Build a grid of concepts, explain how they connect, and earn points.</p><div class="heroStats"><span>${icon('players',17)} 1–6 players</span><i></i><span>${icon('cards',17)} 193 cards</span><i></i><span>${icon('grid',16)} 8 modules</span></div></div><canvas id="art" aria-label="Illustrated Vector, Basis and Matrix playing cards" role="img"></canvas></section>
   <div class="homegrid"><section class="panel lobbyform"><div class="sectionheading"><span class="sectionicon">${icon('players',23)}</span><h2>Game lobby</h2></div><div class="tabs" aria-label="Room action">${btn('soloTab','Solo with AI',mode==='solo'?'selected':'')}${btn('createTab',icon('plus',16)+' Create a room',mode==='create'?'selected':'','aria-pressed="'+(mode==='create')+'"')}${btn('joinTab',icon('join',16)+' Join a room',mode==='join'?'selected':'','aria-pressed="'+(mode==='join')+'"')}</div>
   <form id="entry"><label>Your name<div class="fieldwrap">${icon('person')}<input id="name" autocomplete="nickname" placeholder="Enter your name" maxlength="24" required value="${esc(name)}"></div></label>${mode==='join'?'<label>Room code<input id="roomCode" autocapitalize="characters" maxlength="6" placeholder="Six-character code" required value="'+esc(code)+'"></label>':''}${mode==='solo'?'<label>Difficulty<select id="difficulty"><option value="beginner">Beginner (easier cards, 5 hints)</option><option value="intermediate">Intermediate (4 modules, 3 hints)</option><option value="advanced">Advanced (all 8 modules, 2 hints)</option></select></label>':''}<button class="primary full">${icon(mode==='create'?'plus':'join',17)} ${mode==='solo'?'Start solo match':mode==='create'?'Create room':'Join room'}</button><p class="hint">${mode==='solo'?'Play against a Groq AI tutor and ask questions as you go.':mode==='create'?'Share a room code to invite your players.':'Get the room code from your host.'}</p></form></section>
-  <section class="panel deckpanel"><div class="sectionheading"><span class="sectionicon peach">${icon('layers',23)}</span><h2 id="deckOverview" tabindex="-1">Explore the deck</h2></div><p class="subtext">Choose a module to see its topics and cards.</p><div class="modulelist">${moduleList()}</div></section></div><section class="home-rules"><div><h2>How to play</h2><p>Start with six cards. Place one beside a neighbor, explain their connection, and let the table judge your move.</p></div>${btn('openGuide','See a sample turn','secondary')}</section>`;
+  <section class="panel deckpanel"><div class="sectionheading"><span class="sectionicon peach">${icon('layers',23)}</span><h2 id="deckOverview" tabindex="-1">Explore the deck</h2></div><p class="subtext">Choose a module to see its topics and cards.</p><div class="modulelist">${moduleList()}</div></section></div>`;
   drawHero($('#art'));
   $('#entry').onsubmit=e=>{e.preventDefault();enter();};
 }
@@ -402,6 +403,10 @@ function game() {
   if(state.solo){
     const discussion=$('#chatForm').closest('details');discussion.querySelector('summary').textContent='Ask your AI tutor';$('#chat').placeholder='Ask for a hint or example';
     
+    const tutorForm=$('#chatForm');
+    tutorForm.insertAdjacentHTML('beforebegin','<div class="tutor-prompts">'+['Explain my last connection','Give me a small example'].filter((_,i)=>i||state.learning?.length).map(prompt=>btn('tutorPrompt',esc(prompt),'secondary','data-prompt="'+esc(prompt)+'"')).join('')+'</div>');
+    tutorForm.insertAdjacentHTML('afterend','<p id="tutorStatus" role="status" class="hint">'+esc(tutorPending?'Tutor is working on your question…':tutorMessage)+'</p>');
+    tutorForm.querySelector('button').disabled=tutorPending;
     if(state.phase==='review'&&state.pending.stage&&!state.pending.aiError){
       const pending=state.pending;
       const action=state.turn===1&&pending.ruling?.verdict==='unresolved'?'referee':
@@ -424,7 +429,12 @@ function game() {
   if(recent){
     document.querySelectorAll('.boardcard').forEach(b=>{if([recent.id,...recent.links.map(k=>state.board[k])].includes(+b.dataset.id))b.classList.add('lit');});
   }
-  if($('#chatForm'))$('#chatForm').onsubmit=async e=>{e.preventDefault();if(!chat.trim())return;if(await move({type:'chat',text:chat})){chat='';render();}};
+  if($('#chatForm'))$('#chatForm').onsubmit=async e=>{e.preventDefault();if(!chat.trim()||busy||tutorPending)return;
+    const sent=chat;
+    if(state.solo){tutorPending=true;tutorMessage='';render();}
+    try{if(await move({type:'chat',text:sent},state.solo?'tutorStatus':undefined)){if(chat===sent)chat='';}
+      else if(state.solo)tutorMessage=$('#tutorStatus')?.textContent||'Try sending your question again.';
+    }finally{tutorPending=false;render();}};
   const sc=$('#boardscroll');if(sc){sc.scrollLeft=boardPosition?.[0]??(sc.scrollWidth-sc.clientWidth)/2;sc.scrollTop=boardPosition?.[1]??(sc.scrollHeight-sc.clientHeight)/2;sc.onscroll=()=>{boardPosition=[sc.scrollLeft,sc.scrollTop];};}
   const msgs=$('.messages');if(msgs)msgs.scrollTop=msgs.scrollHeight;
 }
@@ -559,7 +569,7 @@ document.addEventListener('click',async e=>{
     case 'copyInvite':await copyInvite();return;
     case 'openerVote':await move({type:action,ids:[...openingDraft].filter(id=>state.opening.cards.includes(id))});return;
     case 'openerTie':await move({type:action,id});return;
-    case 'openGuide':guide();return;
+    case 'tutorPrompt':chat=b.dataset.prompt;$('#chat').value=chat;$('#chat').focus();return;
     case 'start':await move({type:'start',options:opts});return;
     case 'select':
       selected=selected===id?null:id;chosenLinks=null;render();return;
