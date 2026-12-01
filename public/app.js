@@ -42,6 +42,17 @@ function credits() {
   modal('Credits & license','<div class="prose"><p>The <i>Linear Algebra Card Game</i> was designed by Martijn Boussé, Monica Salvioli, Philippe Dreesen, Max Sondag, Marieke Musegaas and Ralf Peeters at Maastricht University. Original graphic design and artwork by Henrique Athayde.</p><p>Linear Links adapts the 2026 print game for online play. The original cards, rules and this adaptation are shared under <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener">CC BY-NC-SA 4.0</a>.</p><p><a href="https://www.linearalgebragame.eu/" target="_blank" rel="noopener">Original game website</a></p></div>');
 }
 $('#rules').innerHTML=icon('book')+' Rulebook';$('#rules').onclick=guide;$('#credits').onclick=credits;
+function focusPageTop(){
+  app.focus({preventScroll:true});
+  window.scrollTo({top:0,behavior:'instant'});
+}
+document.querySelector('.site-footer').addEventListener('click',event=>{
+  const control=event.target.closest('[data-footer-target]');
+  if(!control)return;
+  document.getElementById(control.dataset.footerTarget).click();
+  if(control.dataset.footerTarget!=='rules')focusPageTop();
+});
+$('#backTop').onclick=focusPageTop;
 $('#cheatnav').onclick=()=>{page='cheatsheet';render();};
 $('#playnav').onclick=()=>{page='play';render();};$('#decknav').onclick=()=>{page='library';lib=-1;search='';render();};
 function moduleList() {
@@ -403,6 +414,12 @@ function render() {
   const handScroll=app.querySelector('.hand')?.scrollLeft;
   const prev=document.activeElement,focusId=prev?.id;
   let start,end;try{start=prev.selectionStart;end=prev.selectionEnd;}catch{}
+  const currentNav=page==='cheatsheet'?'cheatnav':page==='library'?'decknav':'playnav';
+  for(const button of document.querySelectorAll('.bar nav button,[data-footer-target]')){
+    if((button.dataset.footerTarget||button.id)===currentNav)button.setAttribute('aria-current','page');
+    else button.removeAttribute('aria-current');
+  }
+  document.querySelector('[data-footer-target="playnav"]').textContent=state?'My table':'Play';
   $('#cheatnav').classList.toggle('on',page==='cheatsheet');
   $('#playnav').classList.toggle('on',page==='play');$('#decknav').classList.toggle('on',page==='library');
   if(page==='cheatsheet')cheatSheet();else if(page==='library')library();else if(!state)home();else if(state.phase==='lobby')lobby();else game();
