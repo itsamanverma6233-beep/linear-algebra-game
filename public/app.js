@@ -3,10 +3,12 @@ import {lessons} from './learn.js';
 import {DECK} from './deck.js';
 import {MODULES,connected,points,available,key} from './rules.js';
 import {drawHero} from './art.js';
+import {formatMatrices} from './math-format.js';
 
 const $=s=>document.querySelector(s);
 const app=$('#app'),dialog=$('#dialog');
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const math=value=>formatMatrices(value,esc);
 const paths={
   book:'M3 5c4-1 6 0 9 2 3-2 5-3 9-2v14c-4-1-6 0-9 2-3-2-5-3-9-2z M12 7v14',
   cards:'M7 5h11a2 2 0 0 1 2 2v13H7z M4 16 2 4l11-2',players:'M16 20v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2 M14 4a4 4 0 0 1 0 8 M20 20v-2a4 4 0 0 0-3-4 M13 8a3 3 0 1 1-6 0 3 3 0 0 1 6 0',
@@ -61,7 +63,7 @@ function cheatSheet() {
     const topics=revisionTopics.filter(t=>(module<0||t.module===module)&&Object.values(t).join(' ').toLowerCase().includes(q));
     $('#cheatCount').textContent=topics.length+' revision topics';
     $('#cheatTopics').innerHTML=topics.length?MODULES.map((m,i)=>{
-      const cards=topics.filter(t=>t.module===i);return cards.length?'<section class="revision-module"><h2>'+dot(i)+' '+m+'</h2><div class="revision-grid">'+cards.map(t=>'<article class="revision-card"><h3>'+esc(t.title)+'</h3><p>'+esc(t.idea)+'</p><div class="formula">'+esc(t.formula)+'</div><dl><dt>Example</dt><dd>'+esc(t.example)+'</dd><dt>Connection</dt><dd>'+esc(t.connection)+'</dd></dl></article>').join('')+'</div></section>':'';
+      const cards=topics.filter(t=>t.module===i);return cards.length?'<section class="revision-module"><h2>'+dot(i)+' '+m+'</h2><div class="revision-grid">'+cards.map(t=>'<article class="revision-card"><h3>'+esc(t.title)+'</h3><p>'+math(t.idea)+'</p><div class="formula">'+math(t.formula)+'</div><dl><dt>Example</dt><dd>'+math(t.example)+'</dd><dt>Connection</dt><dd>'+math(t.connection)+'</dd></dl></article>').join('')+'</div></section>':'';
     }).join(''):'<p class="subtext">No matching topics. Try another term or select all modules.</p>';
   };
   $('#cheatSearch').value=cheatQuery;$('#cheatModule').value=cheatModule;
@@ -285,17 +287,18 @@ function practicePanel(lesson) {
   if(state.solo||!lesson.question)return '';
   const attrs='data-lesson="'+esc(lesson.uid)+'"';
   const answer=practiceDrafts[lesson.uid]??lesson.attempt?.text??'';
-  return '<details data-panel="practice-'+esc(lesson.uid)+'"><summary>Optional practice question</summary><p>'+esc(lesson.question)+'</p><label>Your private answer<textarea id="practiceAnswer" '+attrs+' maxlength="1200">'+esc(answer)+'</textarea></label><div class="actions">'+btn('practice','Submit &amp; compare','primary',attrs)+btn('revealPractice','Show worked solution','secondary',attrs)+'</div>'+(lesson.solution?'<blockquote>'+esc(lesson.solution)+'</blockquote>':'')+'</details>';
+  return '<details data-panel="practice-'+esc(lesson.uid)+'"><summary>Optional practice question</summary><p>'+math(lesson.question)+'</p><label>Your private answer<textarea id="practiceAnswer" '+attrs+' maxlength="1200">'+esc(answer)+'</textarea></label><div class="actions">'+btn('practice','Submit &amp; compare','primary',attrs)+btn('revealPractice','Show worked solution','secondary',attrs)+'</div>'+(lesson.solution?'<blockquote>'+math(lesson.solution)+'</blockquote>':'')+'</details>';
 }
 function learningPanel() {
   const records=state.learning,lesson=records.find(l=>l.uid===selectedLessonId)||records.at(-1);
-  const [label,tone]=reviewResult(lesson.verdict);
-  const options=records.slice().reverse().map(l=>'<option value="'+esc(l.uid)+'" '+(l.uid===lesson.uid?'selected':'')+'>'+esc(l.card)+' ('+reviewResult(l.verdict)[0]+')</option>').join('');
+  const options=records.map((record,index)=>({record,index})).reverse().map(({record,index})=>
+    '<option value="'+esc(record.uid)+'" '+(record.uid===lesson.uid?'selected':'')+'>'+esc(record.card)+' with '+record.neighbors.map(esc).join(', ')+' (lesson '+(index+1)+')</option>'
+  ).join('');
   return '<section class="panel lesson-panel connection-lesson"><h2>Learn from this connection</h2>'+
-    (records.length>1?'<label>Review a move<select id="lessonSelect">'+options+'</select></label>':'')+
-    '<p class="lesson-status '+tone+'">'+label+'</p><p><b>'+esc(lesson.card)+'</b> with '+lesson.neighbors.map(esc).join(', ')+'</p>'+
-    (lesson.unavailable?'<p>'+esc(lesson.teachingError||'The worked example is pending. You can retry if it does not appear.')+'</p>'+btn('retryLesson','Retry learning example','secondary','data-lesson="'+esc(lesson.uid)+'"'):
-      '<div class="connection-lesson-content"><div><h3>Connection theory</h3><p>'+esc(lesson.explanation)+'</p></div><div><h3>Worked example</h3><blockquote>'+esc(lesson.example)+'</blockquote></div></div>'+practicePanel(lesson))+'</section>';
+    (records.length>1?'<label>Choose a connection<select id="lessonSelect">'+options+'</select></label>':'')+
+    '<p class="lesson-concepts"><strong>'+math(lesson.card)+'</strong> with '+lesson.neighbors.map(math).join(', ')+'</p>'+
+    (lesson.unavailable?'<p>'+esc(lesson.teachingError||'Preparing the theory and worked example…')+'</p>'+btn('retryLesson','Retry learning example','secondary','data-lesson="'+esc(lesson.uid)+'"'):
+      '<div class="connection-lesson-content"><div><h3>Theory behind the cards</h3><p>'+math(lesson.explanation)+'</p></div><div><h3>Worked example</h3><div class="lesson-example">'+math(lesson.example)+'</div></div></div>'+practicePanel(lesson))+'</section>';
 }
 function updateTurnClock(){
   const supportClock=$('#supportClock');
