@@ -21,6 +21,7 @@ const cardImg=(id)=>'<img draggable="false" src="./cards/'+id+'.webp" alt="'+esc
 const args=new URLSearchParams(location.search);
 let code=(args.get('room')||'').toUpperCase().slice(0,6),token='',state=null,revision=0,mode=code?'join':'create',page='play',busy=false,polling=false,lib=-1,search='',lastNotice;
 let practiceDrafts={},selectedLessonId='',presenceAt=0;
+let skipRequest=null,appealDraft=null;
 const revisionPaths={custom:{name:'Choose your own topics'},systems:{name:'Systems, rank & independence',modules:[0,1,2,4],route:'Equations → column combinations → pivots → rank → independence → basis'},matrices:{name:'Invertibility & eigenvalues',modules:[0,3,5,7],route:'Matrix operations → determinant → invertibility → eigenvectors → diagonalization'},geometry:{name:'Projections & least squares',modules:[0,2,4,6],route:'Span → orthogonality → projections → normal equations → least squares'}};
 let cheatQuery='',cheatModule=-1;
 let name='',selected=null,cell=null,exchanging=false,explanation='',chosenLinks=null,reviewLinks=null,chat='',opts=null,reviewDraft='',responseType='',lastUpdate='',boardPosition=null;
@@ -132,10 +133,35 @@ function linkList(links,which,chosen) {
   return '<div class="links">'+links.map(l=>which?'<label><input type="checkbox" data-links="'+which+'" value="'+l.pos+'" '+(chosen.includes(l.pos)?'checked':'')+'>'+esc(DECK[l.id].name)+'</label>':'<span>'+esc(DECK[l.id].name)+'</span>').join('')+'</div>';
 }
 function reviewEditor(kind) {
-  const objection=kind==='objection',revision=kind==='revise';
-  const label=kind==='agreement'?'Reason for agreeing (optional)':objection?'Why is this answer wrong?':revision?'Your revised explanation':'Your '+kind+' explanation';
-  const placeholder=kind==='agreement'?'Add a comment, or leave this blank.':objection?'Point out the claim or give a counterexample.':'Explain how the cards connect.';
-  return '<div class="review-editor"><label>'+label+'<textarea id="response" maxlength="'+(objection?500:1200)+'" placeholder="'+placeholder+'">'+esc(reviewDraft)+'</textarea></label><div class="actions">'+btn('submitResponse',objection?'Submit objection':revision?'Submit revision':kind==='agreement'?'Confirm agreement':'Submit '+kind,'primary')+btn('cancelResponse','Cancel')+'</div></div>';
+  const fields={
+    agreement:['Reason for agreeing (optional)','Add a comment, or leave this blank.','Confirm agreement',500],
+    objection:['Why is this answer wrong?','Point out the claim or give a counterexample.','Submit objection',500],
+    revise:['Your revised explanation','Explain how the cards connect.','Submit revision',1200],
+    support:['Your supporting explanation','Add the reasoning that supports this move.','Submit support',1200],
+    challenge:['Your alternative explanation','Explain how the cards connect.','Submit challenge',1200],
+    rescue:['Hint for the presenter','Give them a useful next step.','Send hint',500]
+  };
+  const [label,placeholder,submit,maxLength]=fields[kind];
+  return '<div class="review-editor"><label>'+label+'<textarea id="response" maxlength="'+maxLength+'" placeholder="'+placeholder+'">'+esc(reviewDraft)+'</textarea></label><p class="inline-error" id="responseError" role="alert"></p><div class="actions">'+btn('submitResponse',submit,'primary')+btn('cancelResponse','Cancel')+'</div></div>';
+}
+function skipControl(type,player) {
+  const name=esc(state.players[player].name),isReview=type==='skipReviewer';
+  const label=isReview?'Skip '+name+'’s review':'Skip '+name+'’s turn';
+  const attrs='data-player="'+player+'"';
+  if(skipRequest?.type!==type||skipRequest.player!==player)return btn(type,label,'textbtn',attrs);
+  const description=isReview?name+' will be marked Unsure for this move.':name+' keeps their cards and score. Play moves to the next player.';
+  return '<section class="review-editor inline-confirm" aria-label="'+label+'"><p>'+description+'</p><p class="inline-error" id="skipError" role="alert"></p><div class="actions">'+btn('confirmSkip',label,'primary','id="confirmSkip"')+btn('cancelSkip','Cancel')+'</div></section>';
+}
+function appealControls(appeal){
+  if(state.me!==0)return '';
+  if(appealDraft?.key!==JSON.stringify(appeal))return '<div class="actions">'+btn('uphold','Award points')+btn('dismiss','Close without points')+'</div>';
+  const label=appealDraft.accept?'Award points':'Close without points';
+  return '<div class="review-editor"><label>Reference and mathematical reason<textarea id="appealReason" maxlength="500" placeholder="Name the textbook or referee and explain the ruling.">'+esc(appealDraft.text)+'</textarea></label><p class="inline-error" id="appealError" role="alert"></p><div class="actions">'+btn('submitAppeal',label,'primary')+btn('cancelAppeal','Cancel')+'</div></div>';
+}
+function showInlineError(id,message){
+  const field=document.getElementById(id);
+  if(field)field.textContent=message;
+  else notify(message);
 }
 function review() {
   const p=state.pending,presenter=p.challenge?.by??state.turn,canVote=state.me!==presenter;
@@ -155,7 +181,7 @@ function review() {
       '<div class="actions">'+(!p.worked&&state.me===presenter?btn('worked','Reveal module examples (half credit)'):'')+
       (state.me!==presenter&&state.rescues?btn('rescue','Spend rescue token'):'')+
       (p.aiError?btn('referee','Retry AI review','primary'):'')+
-      (state.me===presenter?(p.stage==='learn'||p.ruling?.verdict==='unresolved'?btn('revise','Revise explanation','primary'):'')+btn('defer','Save appeal and continue'):'')+'</div>'+(responseType==='revise'?reviewEditor('revise'):'')+'</section>';
+      (state.me===presenter?(p.stage==='learn'||p.ruling?.verdict==='unresolved'?btn('revise','Revise explanation','primary'):'')+btn('defer','Save appeal and continue'):'')+'</div>'+(['revise','rescue'].includes(responseType)?reviewEditor(responseType):'')+'</section>';
   }
   const voted=Object.hasOwn(p.votes,state.me);
   reviewLinks??=p.links.map(l=>l.pos);
@@ -164,7 +190,7 @@ function review() {
   linkList(p.links,canVote&&!voted&&state.options.mode!=='strict'?'review':'',reviewLinks)+
   (canVote&&!voted&&!responseType?'<div class="actions">'+btn('approve',state.options.mode==='strict'?'Accept explanation':'Accept selected connections','primary')+btn('reject',state.options.fair?'Disagree':'Decline')+btn('unsure','Unsure')+'</div>':'')+
   '<p class="hint">Every answer is checked by AI after the reviews. '+(voted?'Your vote is recorded. ':'')+Object.keys(p.votes).length+' of '+(state.players.length-1)+' reviews received.</p>'+
-  (state.me===0?state.players.map((player,i)=>i!==presenter&&!Object.hasOwn(p.votes,i)&&(!player.online||Date.now()-(p.startedAt??Date.now())>120000)?btn('skipReviewer','Skip '+esc(player.name)+'’s review','textbtn','data-player="'+i+'"'):'').join(''):'')+
+  (state.me===0?state.players.map((player,i)=>i!==presenter&&!Object.hasOwn(p.votes,i)&&(!player.online||Date.now()-(p.startedAt??Date.now())>120000)?skipControl('skipReviewer',i):'').join(''):'')+
   (state.me!==state.turn&&!extras?'<div class="actions">'+(state.options.support?btn('support','Support explanation','textbtn'):'')+(state.options.challenge&&!state.challengeUsed?btn('challenge','Challenge explanation','textbtn'):'')+'</div>':'')+
   (responseType&&!voted?reviewEditor(responseType):'')+'</section>';
 }
@@ -257,7 +283,7 @@ function game() {
     updateTurnClock();
   }
 
-  if(state.me===0&&state.phase==='play'&&state.turn!==0&&!state.players[state.turn].online)app.querySelector('.turnbar').insertAdjacentHTML('afterend',btn('skipTurn','Skip absent player’s turn','secondary'));
+  if(state.me===0&&state.phase==='play'&&state.turn!==0&&!state.players[state.turn].online)app.querySelector('.turnbar').insertAdjacentHTML('afterend',skipControl('skipTurn',state.turn));
   if(state.learning?.length)app.querySelector('.inplay').insertAdjacentHTML('afterend',learningPanel());
   if(state.solo){
     const discussion=$('#chatForm').closest('details');discussion.querySelector('summary').textContent='Ask your AI tutor';$('#chat').placeholder='Ask for a hint or example';
@@ -268,7 +294,7 @@ function game() {
     const inviteButton=app.querySelector('.roomhead [data-action="invite"]');inviteButton?.remove();
   }
   if(state.options.coop)side.insertAdjacentHTML('afterbegin','<section class="panel"><h2>Team goal</h2><p>'+state.players.reduce((n,p)=>n+p.score,0)+' / '+state.options.target+' points</p></section>');
-  if(state.appeals?.length){const a=state.appeals[0];side.insertAdjacentHTML('afterbegin','<section class="panel"><h2>Pending appeals ('+state.appeals.length+')'+'</h2><p>'+esc(state.players[a.by].name)+'<br>'+esc(DECK[a.id].name)+' with '+a.links.map(i=>esc(DECK[i].name)).join(', ')+'</p><blockquote>'+esc(a.text)+'</blockquote>'+(a.ruling?'<p><strong>AI review</strong><br>'+esc(a.ruling.reason)+'</p>':'')+(a.objections||[]).map(o=>'<p><strong>Objection</strong> '+esc(o)+'</p>').join('')+'<p>'+a.total+' points under review. The host records the independent ruling.</p>'+(state.me===0?btn('uphold','Award points')+btn('dismiss','Close without points'):'')+'</section>');}
+  if(state.appeals?.length){const a=state.appeals[0];side.insertAdjacentHTML('afterbegin','<section class="panel"><h2>Pending appeals ('+state.appeals.length+')'+'</h2><p>'+esc(state.players[a.by].name)+'<br>'+esc(DECK[a.id].name)+' with '+a.links.map(i=>esc(DECK[i].name)).join(', ')+'</p><blockquote>'+esc(a.text)+'</blockquote>'+(a.ruling?'<p><strong>AI review</strong><br>'+esc(a.ruling.reason)+'</p>':'')+(a.objections||[]).map(o=>'<p><strong>Objection</strong> '+esc(o)+'</p>').join('')+'<p>'+a.total+' points under review. The host records the independent ruling.</p>'+appealControls(a)+'</section>');}
   side.insertAdjacentHTML('afterbegin','<section class="panel timeline-panel"><h2>Move timeline</h2><div class="timeline-list history-list">'+timeline()+'</div></section>');
   if(recent){
     document.querySelectorAll('.boardcard').forEach(b=>{if([recent.id,...recent.links.map(k=>state.board[k])].includes(+b.dataset.id))b.classList.add('lit');});
@@ -295,7 +321,8 @@ function render() {
 function apply(data) {
   if(data.revision<revision)return;
   const next=data.state,stamp=[next.phase,next.round,next.turn,next.pending?.id,next.pending?.uid,next.pending?.challenge?.by,next.pending?.support?.by].join('/');
-  if(stamp!==lastUpdate){selected=null;cell=null;explanation='';exchanging=false;chosenLinks=null;reviewLinks=null;responseType='';reviewDraft='';lastUpdate=stamp;}
+  if(stamp!==lastUpdate){selected=null;cell=null;explanation='';exchanging=false;chosenLinks=null;reviewLinks=null;responseType='';reviewDraft='';skipRequest=null;lastUpdate=stamp;}
+  if(appealDraft&&appealDraft.key!==JSON.stringify(next.appeals?.[0]))appealDraft=null;
   state=next;revision=data.revision;render();
 }
 async function request(action,params='') {
@@ -316,12 +343,12 @@ async function enter() {
     save('name',name);history.pushState({},'','?room='+code);apply(data);
   }catch(e){notify(e.message);}finally{busy=false;}
 }
-async function move(action) {
+async function move(action,errorTarget) {
   if(busy)return false;busy=true;
   if(state?.pending&&['vote','referee','skipReviewer','support','challenge','worked','defer','revise'].includes(action.type))action={...action,submissionId:state.pending.uid};
   reviewInFlight=['vote','referee','skipReviewer','soloNext'].includes(action.type);
   try{const data=await request({...action,revision});apply(data);return true;}
-  catch(e){notify(e.message);if(e.status===409)await refresh(true);return false;}finally{busy=false;reviewInFlight=false;}
+  catch(e){if(e.status===409)await refresh(true);if(errorTarget)showInlineError(errorTarget,e.message);else notify(e.message);return false;}finally{busy=false;reviewInFlight=false;}
 }
 let offline=false,reviewInFlight=false;
 async function refresh(force=false) {
@@ -336,7 +363,8 @@ document.addEventListener('input',e=>{
   if(t.id==='name')name=t.value;
   if(t.id==='roomCode')code=t.value.toUpperCase();
   if(t.id==='explain')explanation=t.value;
-  if(t.id==='response')reviewDraft=t.value;
+  if(t.id==='response'){reviewDraft=t.value;$('#responseError').textContent='';}
+  if(t.id==='appealReason'&&appealDraft){appealDraft.text=t.value;$('#appealError').textContent='';}
   if(t.id==='chat')chat=t.value;
   if(t.id==='practiceAnswer')practiceDrafts[t.dataset.lesson]=t.value;
 });
@@ -386,8 +414,12 @@ document.addEventListener('click',async e=>{
   switch(action) {
     case 'close':dialog.close();return;
     case 'practice':case 'revealPractice':case 'retryLesson':await move({type:action,lessonId:b.dataset.lesson,text:practiceDrafts[b.dataset.lesson]??state.learning.find(l=>l.uid===b.dataset.lesson)?.attempt?.text??''});return;
-    case 'skipReviewer':if(confirm('Mark this absent reviewer as unsure and continue?'))await move({type:'skipReviewer',player:+b.dataset.player});return;
-    case 'skipTurn':if(confirm('Skip this disconnected player’s turn?'))await move({type:'skipTurn'});return;
+    case 'skipReviewer':case 'skipTurn':
+      skipRequest={type:action,player:Number(b.dataset.player)};render();$('#confirmSkip')?.focus();return;
+    case 'cancelSkip':skipRequest=null;render();return;
+    case 'confirmSkip':
+      if(skipRequest&&await move(skipRequest,'skipError')){skipRequest=null;render();}
+      return;
     case 'soloTab':mode='solo';render();return;
     case 'soloSkip':await move({type:'soloSkip'});return;
     case 'hint':notify('Preparing your hint…');await move({type:'hint'});return;
@@ -420,15 +452,24 @@ document.addEventListener('click',async e=>{
     case 'skipSoloReview':
     case 'worked':case 'defer':await move({type:action});return;
     case 'revise':responseType='revise';reviewDraft=state.pending.challenge?.text??state.pending.explanation;render();$('#response')?.focus();return;
-    case 'rescue':{const text=prompt('Give the presenter a useful hint.');if(text)await move({type:action,text});return;}
-    case 'uphold':case 'dismiss':{const text=prompt('Record the neutral referee or textbook reference and the mathematical reason.');if(text)await move({type:'settle',accept:action==='uphold',text});return;}
-    case 'support':case 'challenge':responseType=action;render();$('#response')?.focus();return;
+    case 'uphold':case 'dismiss':
+      appealDraft={key:JSON.stringify(state.appeals[0]),accept:action==='uphold',text:''};render();$('#appealReason')?.focus();return;
+    case 'cancelAppeal':appealDraft=null;render();return;
+    case 'submitAppeal':{
+      if(!appealDraft||appealDraft.key!==JSON.stringify(state.appeals?.[0]))return;
+      const text=appealDraft.text.trim();
+      if(text.length<8){showInlineError('appealError','Add the reference and the mathematical reason.');$('#appealReason')?.focus();return;}
+      if(await move({type:'settle',accept:appealDraft.accept,text},'appealError')){appealDraft=null;render();}
+      return;
+    }
+    case 'rescue':case 'support':case 'challenge':
+      responseType=action;reviewDraft='';render();$('#response')?.focus();return;
     case 'cancelResponse':responseType='';render();return;
     case 'submitResponse':{
       const text=reviewDraft.trim(),objection=responseType==='objection';
-      if(responseType==='agreement'){if(await move({type:'vote',choice:'agree',links:reviewLinks,text})){responseType='';reviewDraft='';render();}return;}
-      if(text.length<(objection?5:1)){notify(objection?'Give a mathematical reason or counterexample.':'Write your explanation.');$('#response')?.focus();return;}
-      if(await move(objection?{type:'vote',choice:'disagree',text,links:[]}:{type:responseType,text})){responseType='';reviewDraft='';render();}
+      if(responseType==='agreement'){if(await move({type:'vote',choice:'agree',links:reviewLinks,text},'responseError')){responseType='';reviewDraft='';render();}return;}
+      if(text.length<(objection?5:1)){showInlineError('responseError',objection?'Give a mathematical reason or counterexample.':responseType==='rescue'?'Write a hint for the presenter.':'Write your explanation.');$('#response')?.focus();return;}
+      if(await move(objection?{type:'vote',choice:'disagree',text,links:[]}:{type:responseType,text},'responseError')){responseType='';reviewDraft='';render();}
       return;
     }
     case 'new':location.assign(location.pathname);return;
