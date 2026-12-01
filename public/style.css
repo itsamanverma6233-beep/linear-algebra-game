@@ -102,16 +102,3 @@ dialog{border:1px solid var(--border);border-radius:16px;color:var(--ink);paddin
 .lesson-panel select{text-overflow:ellipsis}
 
 .hintcard p,.timeline-list .move-entry .timeline-answer,.timeline-list .move-entry .timeline-reason{white-space:pre-wrap}
-
-.site-footer{margin:24px auto 16px;padding:20px 24px;border:1px solid #ded9eb;border-radius:16px;background:#f4f1f9;color:#514960;display:flex;align-items:center;flex-wrap:wrap;gap:12px 24px;font-size:.9rem}
-.footer-identity,.site-footer nav,.footer-tools{display:flex;align-items:center;gap:4px}
-.footer-identity{gap:10px;margin-right:auto}
-.footer-identity strong{display:block;color:#342945;font-size:1.05rem}
-.footer-identity small{display:block;margin-top:2px;font-size:.8rem}
-.footer-identity b{margin:0}
-.site-footer nav,.footer-tools{flex-wrap:wrap}
-.site-footer button{min-height:44px;border-radius:8px;padding:6px 10px}
-.site-footer button:hover,.site-footer button[aria-current="page"]{color:#513886;background:#e9e2f4}
-.footer-tools{border-left:1px solid #d8cfe5;padding-left:12px}
-.site-footer button:focus-visible,.bar button:focus-visible{outline:3px solid #6546a1;outline-offset:2px}
-@media(max-width:720px){.site-footer{display:grid;gap:8px;padding:16px}.footer-tools{border:0;border-top:1px solid #d8cfe5;padding:6px 0 0;justify-content:space-between}.site-footer nav{gap:0}.site-footer nav button{padding-inline:8px}}
