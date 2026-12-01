@@ -81,7 +81,7 @@ Return JSON with reason, connections [{index,status:"supported"|"false"|"missing
   // Independently audit only proposed approvals to reduce false acceptance.
   const audit=[{role:'system',content:instruction+' Perform a fresh skeptical audit. Check the actual stated link using the card premises. Look for a genuine mathematical counterexample, and apply the same standard for a concise direct consequence.'},{role:'user',content:JSON.stringify(evidence)}];
   const second=await check(audit);
-  if(second.verdict!=='verified')return {...second,verdict:'unresolved',summary:'The two checks did not agree on approval.',reason:'The second check could not confirm approval. A reference review is required.\n'+second.reason};
+  if(second.verdict!=='verified')return {...second,verdict:'unresolved',summary:'The AI could not verify the explanation on its second check.',reason:'The second AI check could not verify the explanation. No points were awarded.\n'+second.reason};
   return first;
 }
 export async function judge(s,who,secret,send=fetch){

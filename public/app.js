@@ -240,7 +240,7 @@ function briefReview(review) {
   return reason.match(/^.*?[.!?](?=\s|$)/)?.[0]??reason;
 }
 function reviewResult(verdict) {
-  return verdict==='verified'?['Accepted','accepted']:verdict==='incorrect'?['Rejected','declined']:['Needs review','pending'];
+  return verdict==='verified'?['Accepted','accepted']:verdict==='incorrect'?['Rejected','declined']:['AI couldn’t verify','pending'];
 }
 function publicReviews(entry){
   if(!entry.reviews?.length)return '';
@@ -275,7 +275,7 @@ function timeline() {
     const name=state.players[entry.by]?.name||'Player',reason=briefReview(entry);
     const source=entry.placedBy===undefined?'':' explained a card placed by '+esc(state.players[entry.placedBy].name);
     const awarded=entry.pointsAwarded===undefined?'':'<p class="timeline-reason">'+esc(name)+' earned '+entry.pointsAwarded+' points.</p>';
-    const decision=entry.verdict?'<div class="ai-decision '+tone+'"><strong>'+label+' by AI</strong>'+(reason?'<p class="timeline-reason">'+esc(reason)+'</p>':'')+awarded+'</div>':'<p class="hint timeline-waiting" role="status">'+esc(entry.waiting)+'</p>';
+    const decision=entry.verdict?'<div class="ai-decision '+tone+'"><strong>'+label+(tone==='pending'?'':' by AI')+'</strong>'+(reason?'<p class="timeline-reason">'+esc(reason)+'</p>':'')+awarded+'</div>':'<p class="hint timeline-waiting" role="status">'+esc(entry.waiting)+'</p>';
     return '<article class="move-entry"><strong>'+esc(name)+(source||' submitted')+'</strong>'+(entry.card?'<p class="timeline-concepts">'+esc(entry.card)+' with '+entry.neighbors.map(esc).join(', ')+'</p>':'')+'<p class="timeline-answer">'+esc(entry.submitted)+'</p>'+publicReviews(entry)+decision+(entry.supportOutcome?'<p class="hint timeline-waiting">'+esc(entry.supportOutcome)+'</p>':'')+'</article>';
   }).join('');
 }
