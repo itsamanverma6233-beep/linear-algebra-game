@@ -120,3 +120,14 @@ dialog{border:1px solid var(--border);border-radius:16px;color:var(--ink);paddin
 .connection-lesson .lesson-example{padding:14px 16px;background:#f5f3fa;color:#38314c;border:1px solid #ded8eb;border-inline-start:3px solid #9682b6;border-radius:8px;max-width:100%;overflow-x:auto}
 .connection-lesson details h3{margin-top:14px}
 @media(max-width:700px){.connection-lesson .lesson-example{padding:12px 14px}}
+
+.connection-lesson .study-pair{display:block;margin:16px 0 8px;padding:12px 16px;background:#eeeaf7;border-radius:8px;color:#392d59;font-size:1.05rem;font-weight:650;line-height:1.5;overflow-wrap:anywhere}
+.study-pair>span:first-child{display:block;font-size:.8rem;font-weight:500;color:#625477;margin-bottom:3px}
+.study-pair small{font-weight:400}
+.study-block{margin:16px 0 0;padding:16px;border:1px solid #e1dee7;border-radius:10px;background:white;min-width:0}
+.connection-lesson .study-block h3{margin:0 0 12px;font-size:1.02rem}
+.study-block dl,.study-block dd{margin:0}
+.study-block dt{font-size:.84rem;font-weight:650;color:#585167;margin:14px 0 4px}
+.study-block dd{line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}
+.study-block .study-link{border-inline-start:3px solid #729981;padding-inline-start:12px}
+.study-block dd.lesson-example{margin-top:4px}

@@ -316,25 +316,30 @@ function practicePanel(lesson) {
   const answer=practiceDrafts[lesson.uid]??lesson.attempt?.text??'';
   return '<details data-panel="practice-'+esc(lesson.uid)+'"><summary>Optional practice question</summary><p>'+math(lesson.question)+'</p><label>Your private answer<textarea id="practiceAnswer" '+attrs+' maxlength="1200">'+esc(answer)+'</textarea></label><div class="actions">'+btn('practice','Submit &amp; compare','primary',attrs)+btn('revealPractice','Show worked solution','secondary',attrs)+'</div>'+(lesson.solution?'<blockquote>'+math(lesson.solution)+'</blockquote>':'')+'</details>';
 }
+function studyBlock(title,idea,connection,example){
+  return '<article class="study-block"><h3>'+math(title)+'</h3><dl><dt>Theory</dt><dd>'+math(idea)+'</dd>'+
+    (connection?'<dt>Connection to other concepts</dt><dd class="study-link">'+math(connection)+'</dd>':'')+
+    '<dt>Worked example</dt><dd class="lesson-example">'+math(example)+'</dd></dl></article>';
+}
 function lessonFallback(lesson) {
-  const modules=[...new Set([lesson.cardId,...(lesson.neighborIds??[])].map(id=>DECK[id]?.module).filter(m=>m!==undefined))];
   const loading=lesson.teachingJob?.expires>Date.now();
-  const examples=modules.map(m=>'<details><summary>'+esc(MODULES[m])+' revision example</summary><h3>Theory behind the cards</h3><p>'+math(lessons[m][0])+'</p><h3>Worked example</h3><div class="lesson-example">'+math(lessons[m][2])+'</div></details>').join('');
-  return '<p>'+esc(loading?'Preparing the theory and worked example…':lesson.teachingError||'The AI worked example is unavailable.')+'</p>'+examples+(loading?'':btn('retryLesson','Retry learning example','secondary','data-lesson="'+esc(lesson.uid)+'"'));
+  return '<p class="hint">'+esc(loading?'Preparing your tailored example…':lesson.teachingError||'Showing module revision material.')+'</p>'+builtInLesson(lesson)+(loading?'':btn('retryLesson','Retry learning example','secondary','data-lesson="'+esc(lesson.uid)+'"'));
 }
 function builtInLesson(lesson){
   const cards=[lesson.cardId,...(lesson.neighborIds??[])].map(id=>DECK[id]).filter(Boolean);
   const modules=[...new Set(cards.map(c=>c.module))];
-  const topics=modules.map(m=>revisionTopics.filter(t=>t.module===m).find(t=>cards.some(c=>t.title.toLowerCase().includes(c.name.toLowerCase())))??revisionTopics.find(t=>t.module===m)).filter(Boolean);
-  return '<div class="connection-lesson-content"><div><h3>Theory behind the cards</h3>'+cards.map(c=>c.statement&&c.statement!==c.name?'<p>'+math(c.statement)+'</p>':'').join('')+topics.map(t=>'<p><strong>'+esc(t.title)+'</strong> · '+math(t.idea+' '+t.connection)+'</p>').join('')+'</div>'+
-    (topics[0]?'<div><h3>Worked example from '+esc(MODULES[topics[0].module])+'</h3><div class="lesson-example">'+math(topics[0].example)+'</div><p class="hint">'+math(lessons[topics[0].module][1])+'</p></div>':'')+'</div>';
+  return modules.map(m=>{
+    const topics=revisionTopics.filter(t=>t.module===m);
+    const topic=topics.find(t=>cards.some(c=>c.module===m&&t.title.toLowerCase().includes(c.name.toLowerCase())))??topics[0];
+    return topic?studyBlock(MODULES[m]+' · '+topic.title,topic.idea,topic.connection,topic.example):'';
+  }).join('');
 }
 function learningPanel() {
   const records=state.learning??[];
-  const pending=state.pending,live=pending&&!records.some(l=>l.uid===pending.uid)?{uid:pending.uid,cardId:pending.id,neighborIds:pending.links.map(l=>l.id),card:DECK[pending.id].name,neighbors:pending.links.map(l=>DECK[l.id].name),builtIn:true}:null;
+  const pending=state.pending,live=pending&&!records.some(l=>l.uid===pending.uid)?{uid:pending.uid,cardId:pending.id,neighborIds:pending.links.map(l=>l.id),card:DECK[pending.id].name,neighbors:pending.links.map(l=>DECK[l.id].name),submitted:pending.supportOffer?.text??pending.challenge?.text??pending.explanation,builtIn:true}:null;
   if(!records.length&&!live){
     const cardId=Object.values(state.board)[0];
-    return '<section class="panel lesson-panel connection-lesson"><h2>Learn from this connection</h2><p class="subtext">Review the starting card while you look for a connection.</p>'+builtInLesson({cardId})+'</section>';
+    return '<section class="panel lesson-panel connection-lesson"><h2>Learn from this connection</h2><p class="study-pair"><span>Starting card</span>'+math(DECK[cardId].name)+'</p>'+builtInLesson({cardId})+'</section>';
   }
   const list=live?[...records,live]:records,lesson=list.find(l=>l.uid===selectedLessonId)||list.at(-1);
   const options=list.map((record,index)=>({record,index})).reverse().map(({record,index})=>
@@ -342,9 +347,10 @@ function learningPanel() {
   ).join('');
   return '<section class="panel lesson-panel connection-lesson"><h2>Learn from this connection</h2>'+
     (list.length>1?'<label>Choose a connection<select id="lessonSelect">'+options+'</select></label>':'')+
-    '<p class="lesson-concepts"><strong>'+math(lesson.card)+'</strong> with '+lesson.neighbors.map(math).join(', ')+'</p>'+
+    '<div class="study-pair"><span>Cards in this connection</span>'+math(lesson.card)+' <small>with</small> '+lesson.neighbors.map(math).join(', ')+'</div>'+
+    (lesson.submitted?'<details class="study-submission" data-panel="submission-'+esc(lesson.uid)+'"><summary>Player’s explanation</summary><p>'+math(lesson.submitted)+'</p></details>':'')+
     (lesson.builtIn?builtInLesson(lesson):lesson.unavailable?lessonFallback(lesson):
-      '<div class="connection-lesson-content"><div><h3>Theory behind the cards</h3><p>'+math(lesson.explanation)+'</p></div><div><h3>Worked example</h3><div class="lesson-example">'+math(lesson.example)+'</div></div></div>'+practicePanel(lesson))+'</section>';
+      studyBlock('How these cards connect',lesson.explanation,'',lesson.example)+practicePanel(lesson))+'</section>';
 }
 function updateTurnClock(){
   const supportClock=$('#supportClock');
