@@ -33,7 +33,7 @@ export async function soloStep(s,a,secret,ask=tutorJson){
   };
   if(a.type==='chat'){
     act(s,0,a);
-    const answer=await teach('Answer the student’s linear algebra question about this table. Offer one next step.',{question:a.text,hand:s.players[0].hand.map(i=>DECK[i].name),board:Object.values(s.board).slice(-12).map(i=>DECK[i].name)});
+    const answer=await teach('Answer the student’s linear algebra question about this table. Offer one next step. Write matrices as comma-separated bracketed rows, e.g. [[1,2],[3,4]], with no LaTeX.',{question:a.text,hand:s.players[0].hand.map(i=>DECK[i].name),board:Object.values(s.board).slice(-12).map(i=>DECK[i].name)});
     act(s,1,{type:'chat',text:answer.text});return;
   }
   if(a.type==='soloSkip'){
@@ -60,7 +60,7 @@ export async function soloStep(s,a,secret,ask=tutorJson){
   requireThat(s.phase==='play'&&s.turn===1,'There is no tutor turn waiting.');
   const m=bestPracticeMove(s);
   if(m)try{
-    const explanation=await teach('Explain how the played card connects to every neighbor in two or three sentences. If you cannot connect them accurately set playable to false.',{card:DECK[m.id].name,neighbors:m.links.map(l=>DECK[l.id].name)});
+    const explanation=await teach('Explain how the played card connects to every neighbor in two or three sentences. Write any matrices as comma-separated bracketed rows such as [[1,2],[3,4]]. If you cannot connect them accurately set playable to false.',{card:DECK[m.id].name,neighbors:m.links.map(l=>DECK[l.id].name)});
     if(explanation.playable!==false){act(s,1,{type:'play',...m,text:explanation.text});return;}
   }catch{}
   act(s,1,{type:'pass',ids:s.deck.length||s.discard.length?s.players[1].hand.slice(0,1):[]});s.feedback='The tutor passed. Practice hint: '+lessons[DECK[Object.values(s.board)[0]].module][1];

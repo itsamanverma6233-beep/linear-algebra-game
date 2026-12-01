@@ -100,3 +100,5 @@ dialog{border:1px solid var(--border);border-radius:16px;color:var(--ink);paddin
 .math-matrix-cells{display:grid;grid-template-columns:repeat(var(--matrix-cols),max-content);gap:2px 10px;padding:3px 7px;text-align:center;font-variant-numeric:tabular-nums;overflow-x:auto}
 .math-matrix-cells>span{white-space:nowrap}
 .lesson-panel select{text-overflow:ellipsis}
+
+.hintcard p,.timeline-list .move-entry .timeline-answer,.timeline-list .move-entry .timeline-reason{white-space:pre-wrap}

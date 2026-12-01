@@ -117,7 +117,7 @@ function handActions(){
   return '<div class="hand-actions">'+exchange+hint+'</div>'+
     (canExchange?'':'<p class="hint">No replacement cards are available.</p>')+
     (exchanging?btn('cancelPass','Cancel exchange','textbtn'):'')+
-    (state.hint?'<div class="hintcard"><b>'+esc(DECK[state.hint.id].name)+' at space ('+state.hint.x+', '+state.hint.y+')</b><p>'+esc(state.hint.text)+'</p></div>':'');
+    (state.hint?'<div class="hintcard"><b>'+math(DECK[state.hint.id].name)+' at space ('+state.hint.x+', '+state.hint.y+')</b><p>'+math(state.hint.text)+'</p></div>':'');
 }
 function drawBoard() {
   const b=state.board,p=state.pending,empty=available(b),all=[...Object.keys(b),...empty];
@@ -175,18 +175,18 @@ function review() {
   const p=state.pending,presenter=p.challenge?.by??state.turn,canVote=state.me!==presenter;
   if(p.supportOffer)return supporterReview(p);
   if(state.solo&&state.turn===0){
-    return '<section class="panel review-panel"><h2>Tutor review</h2><blockquote>'+esc(p.explanation)+'</blockquote>'+(p.stage?'<p>'+esc(briefReview({reason:state.feedback}))+'</p><p>'+lessons[DECK[p.id].module][1]+'</p>'+(p.aiError?btn('soloNext','Retry feedback','primary'):responseType==='revise'?reviewEditor('revise'):btn('revise','Try a revised explanation','primary')):btn('soloNext','Get tutor feedback','primary'))+btn('soloSkip','Withdraw card')+'</section>';
+    return '<section class="panel review-panel"><h2>Tutor review</h2><blockquote>'+math(p.explanation)+'</blockquote>'+(p.stage?'<p>'+math(briefReview({reason:state.feedback}))+'</p><p>'+math(lessons[DECK[p.id].module][1])+'</p>'+(p.aiError?btn('soloNext','Retry feedback','primary'):responseType==='revise'?reviewEditor('revise'):btn('revise','Try a revised explanation','primary')):btn('soloNext','Get tutor feedback','primary'))+btn('soloSkip','Withdraw card')+'</section>';
   }
   if(state.solo) return soloOpponentReview(p);
-  if(p.stage==='checking'){return '<section class="panel review-panel" role="status"><h2>AI is checking this answer</h2><p class="subtext">Checking the explanation, every claimed connection and all objections. Points are pending. You can continue discussing the question.</p><blockquote>'+esc(p.challenge?.text??p.explanation)+'</blockquote>'+(p.reviewJob?.expires<Date.now()?btn('referee','Resume interrupted review','primary'):'<p class="hint">The result and learning example will appear for everyone.</p>')+'</section>';}
+  if(p.stage==='checking'){return '<section class="panel review-panel" role="status"><h2>AI is checking this answer</h2><p class="subtext">Checking the explanation, every claimed connection and all objections. Points are pending. You can continue discussing the question.</p><blockquote>'+math(p.challenge?.text??p.explanation)+'</blockquote>'+(p.reviewJob?.expires<Date.now()?btn('referee','Resume interrupted review','primary'):'<p class="hint">The result and learning example will appear for everyone.</p>')+'</section>';}
   if(p.stage){
     const ids=[p.id,...p.links.map(l=>l.id)],modules=[...new Set(ids.map(id=>DECK[id].module))];
-    return '<section class="panel learning review-panel"><h2>'+(p.stage==='learn'?'Learn together':'Resolve the dispute')+'</h2><p>'+esc(DECK[p.id].name)+' with '+p.links.map(l=>esc(DECK[l.id].name)).join(', ')+'</p><blockquote>'+esc(p.challenge?.text??p.explanation)+'</blockquote>'+
-      (p.aiError?'<p>'+esc(p.aiError)+'</p>':'')+(p.objections?.map(o=>'<p><strong>Objection</strong> '+esc(o)+'</p>').join('')||'<p>The table requested help.</p>')+
-      modules.map(m=>'<details><summary>'+MODULES[m]+' hint</summary><p>'+lessons[m][0]+' '+lessons[m][1]+'</p>'+(p.worked?'<blockquote>'+lessons[m][2]+'</blockquote>':'')+'</details>').join('')+
+    return '<section class="panel learning review-panel"><h2>'+(p.stage==='learn'?'Learn together':'Resolve the dispute')+'</h2><p>'+esc(DECK[p.id].name)+' with '+p.links.map(l=>esc(DECK[l.id].name)).join(', ')+'</p><blockquote>'+math(p.challenge?.text??p.explanation)+'</blockquote>'+
+      (p.aiError?'<p>'+esc(p.aiError)+'</p>':'')+(p.objections?.map(o=>'<p><strong>Objection</strong> '+math(o)+'</p>').join('')||'<p>The table requested help.</p>')+
+      modules.map(m=>'<details><summary>'+MODULES[m]+' hint</summary><p>'+math(lessons[m][0]+' '+lessons[m][1])+'</p>'+(p.worked?'<blockquote>'+math(lessons[m][2])+'</blockquote>':'')+'</details>').join('')+
       '<p><a href="https://textbooks.math.gatech.edu/ila/" target="_blank" rel="noopener">Consult Interactive Linear Algebra</a></p>'+
-      (p.rescue?'<blockquote><strong>Rescue hint</strong><br>'+esc(p.rescue)+'</blockquote>':'')+
-      (p.ruling?'<blockquote><strong>AI referee</strong><br>'+esc(p.ruling.verdict)+' — '+esc(briefReview(p.ruling))+'</blockquote>':'')+
+      (p.rescue?'<blockquote><strong>Rescue hint</strong><br>'+math(p.rescue)+'</blockquote>':'')+
+      (p.ruling?'<blockquote><strong>AI referee</strong><br>'+esc(p.ruling.verdict)+' — '+math(briefReview(p.ruling))+'</blockquote>':'')+
       '<div class="actions">'+(!p.worked&&state.me===presenter?btn('worked','Reveal module examples (half credit)'):'')+
       (state.me!==presenter&&state.rescues?btn('rescue','Spend rescue token'):'')+
       (p.aiError?btn('referee','Retry AI review','primary'):'')+
@@ -195,7 +195,7 @@ function review() {
   const voted=Object.hasOwn(p.votes,state.me);
   reviewLinks??=p.links.map(l=>l.pos);
   const extras=p.challenge||p.support;
-  return '<section class="panel review-panel"><div class="sectionheading"><h2>Review the connection</h2><span class="badge">'+points(p.id,p.links)+' possible pts</span></div><p><b>'+esc(state.players[state.turn].name)+'</b> played <b>'+esc(DECK[p.id].name)+'</b>.</p><blockquote>'+esc(p.explanation)+'</blockquote>'+(extras?'<p><b>'+esc(state.players[extras.by].name)+'</b> '+(p.challenge?'challenges':'supports')+' this explanation.</p><blockquote>'+esc(extras.text)+'</blockquote>':'')+
+  return '<section class="panel review-panel"><div class="sectionheading"><h2>Review the connection</h2><span class="badge">'+points(p.id,p.links)+' possible pts</span></div><p><b>'+esc(state.players[state.turn].name)+'</b> played <b>'+esc(DECK[p.id].name)+'</b>.</p><blockquote>'+math(p.explanation)+'</blockquote>'+(extras?'<p><b>'+esc(state.players[extras.by].name)+'</b> '+(p.challenge?'challenges':'supports')+' this explanation.</p><blockquote>'+math(extras.text)+'</blockquote>':'')+
   linkList(p.links,canVote&&!voted&&state.options.mode!=='strict'?'review':'',reviewLinks)+
   (canVote&&!voted&&!responseType?'<div class="actions">'+btn('approve',state.options.mode==='strict'?'Accept explanation':'Accept selected connections','primary')+btn('reject',state.options.fair?'Disagree':'Decline')+btn('unsure','Unsure')+'</div>':'')+
   '<p class="hint">Every answer is checked by AI after the reviews. '+(voted?'Your vote is recorded. ':'')+Object.keys(p.votes).length+' of '+(state.players.length-1)+' reviews received.</p>'+
@@ -210,20 +210,20 @@ function supporterReview(p){
   const waiting=p.stage==='supporter';
   const headline=waiting?(eligible?'Supporter opportunity':'Awaiting supporter'):'Checking the Supporter explanation';
   const cards='<div class="support-card-pair"><div><small>Placed by '+placer+'</small><strong>'+originalCard+'</strong></div><div><small>Already on the grid</small><strong>'+neighbors+'</strong></div></div>';
-  const original='<p class="subtext"><strong>Previous explanation</strong></p><blockquote>'+esc(p.explanation)+'</blockquote>'+(supporter.reason?'<p>'+esc(briefReview({reason:supporter.reason}))+'</p>':'');
+  const original='<p class="subtext"><strong>Previous explanation</strong></p><blockquote>'+math(p.explanation)+'</blockquote>'+(supporter.reason?'<p>'+math(briefReview({reason:supporter.reason}))+'</p>':'');
   let controls='';
   if(waiting){
     if(eligible)controls=(responseType==='supportAnswer'?reviewEditor('supportAnswer'):'<div class="actions">'+btn('explainSupport','Explain this connection','primary')+btn('skipSupporter','Start my turn')+'</div>');
     else controls='<p class="hint">'+name+' can explain this placement or start their own turn.</p>';
   }else{
-    controls='<blockquote>'+esc(supporter.text)+'</blockquote>';
+    controls='<blockquote>'+math(supporter.text)+'</blockquote>';
     if(p.aiError)controls+='<p role="status">'+esc(p.aiError)+'</p>';
     if(eligible&&(p.aiError||p.reviewJob?.expires<Date.now()))controls+='<div class="actions">'+btn('referee','Retry review','primary')+btn('skipSupporter','Start my turn')+'</div>';
   }
   return '<section class="panel review-panel supporter-panel"><div class="sectionheading"><h2>'+headline+'</h2>'+(waiting?'<span class="badge">'+points(p.id,p.links)+' points available</span><time id="supportClock"></time>':'')+'</div>'+cards+(waiting?original:'')+controls+'</section>';
 }
 function soloOpponentReview(p) {
-  const answer='<p>'+esc(DECK[p.id].name)+' with '+p.links.map(l=>esc(DECK[l.id].name)).join(', ')+'</p><blockquote>'+esc(p.explanation)+'</blockquote>';
+  const answer='<p>'+esc(DECK[p.id].name)+' with '+p.links.map(l=>esc(DECK[l.id].name)).join(', ')+'</p><blockquote>'+math(p.explanation)+'</blockquote>';
   let controls;
   if(p.stage==='checking'){
     controls='<p role="status">Checking the answer'+(p.objections?.length?' and your objection':'')+'…</p>';
@@ -231,7 +231,7 @@ function soloOpponentReview(p) {
   }else if(p.ruling?.verdict==='unresolved'){
     controls='<p role="status">Rechecking the submitted connection…</p>';
   }else if(p.stage){
-    controls='<p>'+esc(p.aiError||briefReview(p.ruling))+'</p><div class="actions">'+(p.aiError?btn('referee','Retry review','primary'):'')+btn('skipSoloReview','Continue without points')+'</div>';
+    controls='<p>'+math(p.aiError||briefReview(p.ruling))+'</p><div class="actions">'+(p.aiError?btn('referee','Retry review','primary'):'')+btn('skipSoloReview','Continue without points')+'</div>';
   }else if(responseType==='objection'){
     controls=reviewEditor('objection');
   }else{
@@ -240,7 +240,7 @@ function soloOpponentReview(p) {
   return '<section class="panel review-panel"><h2>Review the AI’s answer</h2>'+answer+controls+'</section>';
 }
 function briefReview(review) {
-  const reason=(review?.summary||review?.reason||'').split('\n')[0];
+  const reason=review?.summary?.trim()||(review?.reason||'').split('\n')[0];
   return reason.match(/^.*?[.!?](?=\s|$)/)?.[0]??reason;
 }
 function reviewResult(verdict) {
@@ -250,7 +250,7 @@ function publicReviews(entry){
   if(!entry.reviews?.length)return '';
   return '<ul class="public-reviews">'+entry.reviews.slice().sort((a,b)=>(a.at??0)-(b.at??0)).map(v=>{
     const label={agree:'Agreed',disagree:'Disagreed',unsure:'Not sure'}[v.choice]||'Reviewed';
-    return '<li class="review-choice '+esc(v.choice)+'"><b>'+esc(state.players[v.by]?.name)+'</b><span class="review-label">'+label+'</span>'+(v.reason?'<div>'+esc(v.reason)+'</div>':'')+'</li>';
+    return '<li class="review-choice '+esc(v.choice)+'"><b>'+esc(state.players[v.by]?.name)+'</b><span class="review-label">'+label+'</span>'+(v.reason?'<div>'+math(v.reason)+'</div>':'')+'</li>';
   }).join('')+'</ul>';
 }
 function timeline() {
@@ -279,8 +279,8 @@ function timeline() {
     const name=state.players[entry.by]?.name||'Player',reason=briefReview(entry);
     const source=entry.placedBy===undefined?'':' explained a card placed by '+esc(state.players[entry.placedBy].name);
     const awarded=entry.pointsAwarded===undefined?'':'<p class="timeline-reason">'+esc(name)+' earned '+entry.pointsAwarded+' points.</p>';
-    const decision=entry.verdict?'<div class="ai-decision '+tone+'"><strong>'+label+(tone==='pending'?'':' by AI')+'</strong>'+(reason?'<p class="timeline-reason">'+esc(reason)+'</p>':'')+awarded+'</div>':'<p class="hint timeline-waiting" role="status">'+esc(entry.waiting)+'</p>';
-    return '<article class="move-entry"><strong>'+esc(name)+(source||' submitted')+'</strong>'+(entry.card?'<p class="timeline-concepts">'+esc(entry.card)+' with '+entry.neighbors.map(esc).join(', ')+'</p>':'')+'<p class="timeline-answer">'+esc(entry.submitted)+'</p>'+publicReviews(entry)+decision+(entry.supportOutcome?'<p class="hint timeline-waiting">'+esc(entry.supportOutcome)+'</p>':'')+'</article>';
+    const decision=entry.verdict?'<div class="ai-decision '+tone+'"><strong>'+label+(tone==='pending'?'':' by AI')+'</strong>'+(reason?'<p class="timeline-reason">'+math(reason)+'</p>':'')+awarded+'</div>':'<p class="hint timeline-waiting" role="status">'+esc(entry.waiting)+'</p>';
+    return '<article class="move-entry"><strong>'+esc(name)+(source||' submitted')+'</strong>'+(entry.card?'<p class="timeline-concepts">'+math(entry.card)+' with '+entry.neighbors.map(math).join(', ')+'</p>':'')+'<p class="timeline-answer">'+math(entry.submitted)+'</p>'+publicReviews(entry)+decision+(entry.supportOutcome?'<p class="hint timeline-waiting">'+esc(entry.supportOutcome)+'</p>':'')+'</article>';
   }).join('');
 }
 function practicePanel(lesson) {
@@ -311,7 +311,7 @@ function updateTurnClock(){
 setInterval(updateTurnClock,500);
 function game() {
   const over=['settle','over'].includes(state.phase),turn=state.players[state.turn];
-  app.innerHTML=roomTop(over?'Final scores':'Round '+state.round)+'<section class="score-strip panel" aria-label="Scoreboard"><h2>Scoreboard</h2>'+seats()+'</section><div class="gamecolumns inplay"><div class="flow">'+(over?'<section class="winner"><span class="smallcap">Game complete</span><h2>'+(state.phase==='settle'?'Pending final review':state.options.coop?'Team total '+state.players.reduce((n,p)=>n+p.score,0)+' / '+state.options.target:esc(state.winners.map(i=>state.players[i].name).join(' & '))+(state.winners.length===1?' wins!':' share the win!'))+'</h2>'+btn('new','Create another room')+'</section>':'<div class="turnbar"><b>'+esc(state.phase==='review'?'Table review':state.me===state.turn?'Your turn':turn.name+'’s turn')+'</b><span>'+state.options.mode+', '+state.options.target+' pts'+(state.finishing?' (final round)':'')+'</span></div>')+drawBoard()+(over?'':state.phase==='review'?review()+hand():hand()+placement())+'</div><aside class="flow"><details class="panel compact-panel" data-panel="discussion"><summary>Table discussion</summary><div class="messages">'+(state.chat.length?state.chat.map(m=>'<article class="chat-message'+(m.who===state.me?' own-message':'')+'"><strong>'+esc(state.players[m.who].name)+'</strong><p>'+esc(m.text)+'</p></article>').join(''):'<p class="hint">Ask a question or discuss a connection.</p>')+'</div><form id="chatForm"><input aria-label="Table message" id="chat" maxlength="500" placeholder="Message the table" value="'+esc(chat)+'"><button class="secondary">Send</button></form></details>'+'</aside></div>';
+  app.innerHTML=roomTop(over?'Final scores':'Round '+state.round)+'<section class="score-strip panel" aria-label="Scoreboard"><h2>Scoreboard</h2>'+seats()+'</section><div class="gamecolumns inplay"><div class="flow">'+(over?'<section class="winner"><span class="smallcap">Game complete</span><h2>'+(state.phase==='settle'?'Pending final review':state.options.coop?'Team total '+state.players.reduce((n,p)=>n+p.score,0)+' / '+state.options.target:esc(state.winners.map(i=>state.players[i].name).join(' & '))+(state.winners.length===1?' wins!':' share the win!'))+'</h2>'+btn('new','Create another room')+'</section>':'<div class="turnbar"><b>'+esc(state.phase==='review'?'Table review':state.me===state.turn?'Your turn':turn.name+'’s turn')+'</b><span>'+state.options.mode+', '+state.options.target+' pts'+(state.finishing?' (final round)':'')+'</span></div>')+drawBoard()+(over?'':state.phase==='review'?review()+hand():hand()+placement())+'</div><aside class="flow"><details class="panel compact-panel" data-panel="discussion"><summary>Table discussion</summary><div class="messages">'+(state.chat.length?state.chat.map(m=>'<article class="chat-message'+(m.who===state.me?' own-message':'')+'"><strong>'+esc(state.players[m.who].name)+'</strong><p>'+math(m.text)+'</p></article>').join(''):'<p class="hint">Ask a question or discuss a connection.</p>')+'</div><form id="chatForm"><input aria-label="Table message" id="chat" maxlength="500" placeholder="Message the table" value="'+esc(chat)+'"><button class="secondary">Send</button></form></details>'+'</aside></div>';
   const side=app.querySelector('aside'),recent=state.discoveries?.at(-1);
   if(state.phase==='play'&&!state.solo&&state.turnDeadline){
     app.querySelector('.turnbar').insertAdjacentHTML('beforeend','<time id="turnClock" title="Turn passes at zero"></time>');
@@ -340,7 +340,7 @@ function game() {
     const inviteButton=app.querySelector('.roomhead [data-action="invite"]');inviteButton?.remove();
   }
   if(state.options.coop)side.insertAdjacentHTML('afterbegin','<section class="panel"><h2>Team goal</h2><p>'+state.players.reduce((n,p)=>n+p.score,0)+' / '+state.options.target+' points</p></section>');
-  if(state.appeals?.length){const a=state.appeals[0];side.insertAdjacentHTML('afterbegin','<section class="panel"><h2>Pending appeals ('+state.appeals.length+')'+'</h2><p>'+esc(state.players[a.by].name)+'<br>'+esc(DECK[a.id].name)+' with '+a.links.map(i=>esc(DECK[i].name)).join(', ')+'</p><blockquote>'+esc(a.text)+'</blockquote>'+(a.ruling?'<p><strong>AI review</strong><br>'+esc(a.ruling.reason)+'</p>':'')+(a.objections||[]).map(o=>'<p><strong>Objection</strong> '+esc(o)+'</p>').join('')+'<p>'+a.total+' points under review. The host records the independent ruling.</p>'+appealControls(a)+'</section>');}
+  if(state.appeals?.length){const a=state.appeals[0];side.insertAdjacentHTML('afterbegin','<section class="panel"><h2>Pending appeals ('+state.appeals.length+')'+'</h2><p>'+esc(state.players[a.by].name)+'<br>'+esc(DECK[a.id].name)+' with '+a.links.map(i=>esc(DECK[i].name)).join(', ')+'</p><blockquote>'+math(a.text)+'</blockquote>'+(a.ruling?'<p><strong>AI review</strong><br>'+math(a.ruling.reason)+'</p>':'')+(a.objections||[]).map(o=>'<p><strong>Objection</strong> '+math(o)+'</p>').join('')+'<p>'+a.total+' points under review. The host records the independent ruling.</p>'+appealControls(a)+'</section>');}
   side.insertAdjacentHTML('afterbegin','<section class="panel timeline-panel"><h2>Move timeline</h2><div class="timeline-list history-list">'+timeline()+'</div></section>');
   if(recent){
     document.querySelectorAll('.boardcard').forEach(b=>{if([recent.id,...recent.links.map(k=>state.board[k])].includes(+b.dataset.id))b.classList.add('lit');});
