@@ -5,8 +5,8 @@ export function reviewEvidence(p){
   return {
     playedCard:DECK[p.id].statement??DECK[p.id].name,
     requiredConnections:p.links.map((link,index)=>({index,concept:DECK[link.id].statement??DECK[link.id].name})),
-    submittedExplanation:p.challenge?.text??p.explanation,
-    supportingExplanation:p.challenge?'':p.support?.text??'',
+    submittedExplanation:p.supportOffer?.text??p.challenge?.text??p.explanation,
+    supportingExplanation:p.challenge||p.supportOffer?'':p.support?.text??'',
     objections:p.objections??[]
   };
 }
@@ -130,7 +130,7 @@ export function storeLearning(s,p,ruling,teaching){
   const reviews=Object.entries(p.votes??{}).map(([by,v])=>({
     by:Number(by),at:v.at,choice:Array.isArray(v)?(v.length?'agree':'unsure'):v.choice,reason:v.objection||''
   }));
-  const lesson={reviews,uid:p.uid??crypto.randomUUID(),cardId:p.id,neighborIds:p.links.map(l=>l.id),card:DECK[p.id].name,neighbors:p.links.map(l=>DECK[l.id].name),submitted:p.challenge?.text??p.explanation,by:p.challenge?.by??s.turn,verdict:ruling.verdict,summary:ruling.summary,reason:ruling.reason,createdAt:p.startedAt??Date.now(),...(teaching??{unavailable:true}),attempts:{},revealed:{}};
+  const lesson={reviews,uid:p.uid??crypto.randomUUID(),cardId:p.id,neighborIds:p.links.map(l=>l.id),card:DECK[p.id].name,neighbors:p.links.map(l=>DECK[l.id].name),submitted:p.supportOffer?.text??p.challenge?.text??p.explanation,by:p.supportOffer?.text?p.supportOffer.by:p.challenge?.by??s.turn,placedBy:p.supportOffer?.text?s.turn:undefined,verdict:ruling.verdict,summary:ruling.summary,reason:ruling.reason,createdAt:p.startedAt??Date.now(),...(teaching??{unavailable:true}),attempts:{},revealed:{}};
   if(!s.learning.some(l=>l.uid===lesson.uid))s.learning.push(lesson);
   return lesson;
 }

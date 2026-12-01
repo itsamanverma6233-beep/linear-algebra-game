@@ -51,9 +51,9 @@ export async function api(request,db,secret,services={}) {
       if(retry)row=await read();const s=JSON.parse(row.data);
       if(a.type==='join')joinRoom(s,a.name,token);
       const me=meOf(s);if(me<0)return json({error:'Join this table first.'},403);
-      const mergeable=['join','heartbeat','chat','practice','revealPractice','retryLesson'].includes(a.type)||(['vote','skipReviewer','referee'].includes(a.type)&&a.submissionId&&a.submissionId===s.pending?.uid);
+      const mergeable=['join','heartbeat','chat','practice','revealPractice','retryLesson'].includes(a.type)||(['vote','skipReviewer','referee','supportAnswer','skipSupporter'].includes(a.type)&&a.submissionId&&a.submissionId===s.pending?.uid);
       if(!mergeable&&a.revision!==row.revision)return json({error:'The table changed. Review the latest move and try again.'},409);
-      if(a.submissionId&&a.submissionId!==s.pending?.uid&&['vote','skipReviewer','referee','support','challenge','revise','worked','defer'].includes(a.type))return json({error:'That submission has finished or changed. Review the current move.'},409);
+      if(a.submissionId&&a.submissionId!==s.pending?.uid&&['vote','skipReviewer','referee','supportAnswer','skipSupporter','challenge','revise','worked','defer'].includes(a.type))return json({error:'That submission has finished or changed. Review the current move.'},409);
       s.players[me].lastSeen=Date.now();
       // Upgrade existing rooms too: unanimous player votes never bypass the AI.
       s.aiRequired=true;
@@ -61,6 +61,7 @@ export async function api(request,db,secret,services={}) {
       if(a.type==='heartbeat'||a.type==='join'){}
       else if(a.type==='referee'){
         requireThat(s.phase==='review'&&s.pending?.stage,'No AI review is waiting.');
+        requireThat(s.pending.stage!=='supporter'&&(!s.pending.supportOffer||s.pending.supportOffer.by===me),'Only the supporter can retry their explanation.');
         requireThat(!s.pending.ruling,'This review is complete. Save an unresolved appeal for reference review.');
         if(!s.pending.reviewJob||s.pending.reviewJob.expires<Date.now()){delete s.pending.reviewJob;s.pending.stage='checking';delete s.pending.aiError;}
       }else if(a.type==='retryLesson'){
@@ -97,7 +98,7 @@ export async function api(request,db,secret,services={}) {
         else{
           p.ruling=ruling;p.stage='dispute';storeLearning(s,p,ruling);
           s.log.push('AI decision · '+ruling.verdict+' · '+ruling.reason);
-          if(ruling.verdict!=='unresolved')finishReview(s,ruling.verdict==='verified'?p.links:[]);
+          if(ruling.verdict!=='unresolved'||p.supportOffer)finishReview(s,ruling.verdict==='verified'?p.links:[]);
         }
         if((await write(s,latest.revision)).meta.changes){saved=true;committedRuling=Boolean(ruling);break;}
       }

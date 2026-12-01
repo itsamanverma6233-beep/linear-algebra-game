@@ -82,3 +82,11 @@ dialog{border:1px solid var(--border);border-radius:16px;color:var(--ink);paddin
 .module-topics h2{font-size:1rem}
 .module-topics ul{margin:8px 0 0;padding-inline-start:20px;line-height:1.65}
 .collection .printcard img{height:auto}
+
+.supporter-panel .sectionheading{flex-wrap:wrap}
+.support-card-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0}
+.support-card-pair>div{background:#f4effb;border-radius:8px;padding:9px 12px;overflow-wrap:anywhere}
+.support-card-pair small,.support-card-pair strong{display:block}
+.support-card-pair small{color:var(--muted);margin-bottom:3px}
+#supportClock{font-weight:700;font-variant-numeric:tabular-nums;color:#43346c}
+#supportClock.urgent{color:#a13720}

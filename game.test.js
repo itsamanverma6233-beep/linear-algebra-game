@@ -55,9 +55,8 @@ test('rejection restores hand and pass exchanges selected cards',()=>{
   }
   act(s,0,{type:'pass',ids:[]});assert.equal(s.turnEvents.at(-1).kind,'pass');
 });
-test('supporter, challenger, failed challenge, and single challenge per round',()=>{
-  const s=room(2,{support:true,challenge:true});play(s);
-  act(s,1,{type:'support',text:'A supporting argument'});agree(s);assert.equal(s.players[1].score,2);
+test('challenger, failed challenge, and single challenge per round',()=>{
+  const s=room(2,{challenge:true});play(s);agree(s);
   play(s);act(s,0,{type:'challenge',text:'An alternative'});const pointsBefore=s.players[1].score;agree(s);assert.equal(s.players[1].score,pointsBefore);
   play(s);act(s,1,{type:'challenge',text:'Alternative'});act(s,0,{type:'vote',links:[]});assert.equal(s.pending.challenge,null);assert.equal(s.phase,'review');agree(s);play(s);
   assert.throws(()=>act(s,0,{type:'challenge',text:'Another'}),/already challenged/);
@@ -386,4 +385,67 @@ test('a fresh reading can recover an overlooked player-made link before the appr
  });
  assert.equal(result.verdict,'verified');
  assert.equal(checks,3);
+});
+
+test('Supporter gets one independently judged explanation and then their own turn',async()=>{
+ const sqlite=new DatabaseSync(':memory:');
+ sqlite.exec(readFileSync(new URL('./drizzle/0000_game_rooms.sql',import.meta.url),'utf8'));
+ const db={prepare:sql=>({bind:(...args)=>({first:()=>sqlite.prepare(sql).get(...args),run:()=>({meta:sqlite.prepare(sql).run(...args)})})})};
+ let supportCheck=false;
+ const answer='My own explanation of the link.';
+ const services={
+   assess:async p=>{
+     if(!p.supportOffer)return {verdict:'incorrect',reason:'The link was missing.'};
+     const evidence=reviewEvidence(p);
+     assert.equal(evidence.submittedExplanation,answer);
+     assert.equal(evidence.supportingExplanation,'');
+     assert.deepEqual(evidence.objections,[]);
+     supportCheck=true;
+     return {verdict:'verified',reason:'The supporter explained the connection.'};
+   },
+   teach:async()=>({explanation:'Worked connection.',example:'Worked example.'})
+ };
+ const send=async(i,a,status=200)=>{
+   const r=await api(new Request('http://table/api/ABCDEF',{method:'POST',headers:{Authorization:'Bearer '+String(i+1).repeat(48)},body:JSON.stringify(a)}),db,'test',services);
+   const d=await r.json();assert.equal(r.status,status,d.error);return d;
+ };
+ let d=await send(0,{type:'create',name:'Aman'});
+ d=await send(1,{type:'join',name:'Khatri'});
+ d=await send(2,{type:'join',name:'Reviewer'});
+ d=await send(0,{type:'start',revision:d.revision,options:{...d.state.options,support:true}});
+ const card=d.state.hand[0];
+ d=await send(0,{type:'play',revision:d.revision,id:card,x:1,y:0,text:'These cards are related.'});
+ const total=points(card,d.state.pending.links),uid=d.state.pending.uid;
+ for(const i of [1,2])d=await send(i,{type:'vote',choice:'disagree',text:'No mathematical link is stated.',submissionId:uid,revision:d.revision});
+ assert.equal(d.state.pending.stage,'supporter');
+ assert.equal(d.state.pending.supportOffer.by,1);
+ assert.equal(d.state.board['1,0'],undefined);
+ const action={type:'supportAnswer',text:answer,revision:d.revision,submissionId:uid};
+ await send(2,action,400);
+ d=await send(1,action);
+ assert.ok(supportCheck);
+ assert.equal(d.state.phase,'play');
+ assert.equal(d.state.turn,1);
+ assert.equal(d.state.board['1,0'],card);
+ assert.equal(d.state.players[0].score,0);
+ assert.equal(d.state.players[1].score,total);
+ assert.equal(d.state.learning.at(-1).placedBy,0);
+ assert.equal(d.state.learning.at(-1).pointsAwarded,total);
+ assert.ok(d.state.turnDeadline>Date.now());
+ await send(1,action,409);
+});
+
+test('skipping or timing out a Supporter opportunity returns the card and starts the next turn',async()=>{
+ const {syncTurnClock}=await import('./game.js');
+ for(const timeout of [false,true]){
+   const s=room(2,{support:true}),originalHand=[...s.players[0].hand];
+   play(s);act(s,1,{type:'vote',links:[]});
+   assert.equal(s.pending.stage,'supporter');
+   if(timeout)assert.equal(syncTurnClock(s,s.pending.supportOffer.expires),true);
+   else act(s,1,{type:'skipSupporter'});
+   assert.equal(s.turn,1);
+   assert.equal(s.phase,'play');
+   assert.deepEqual(s.players[0].hand,originalHand);
+   assert.equal(Object.keys(s.board).length,1);
+ }
 });

@@ -72,7 +72,17 @@ function advance(s) {
   s.phase='play';
   if(!s.solo)s.turnDeadline=Date.now()+120000;
 }
+function skipSupporter(s,message){
+  const original=s.learning?.find(l=>l.uid===s.pending.supportOffer.originalUid);
+  if(original)original.supportOutcome=message;
+  log(s,message);
+  advance(s);
+}
 export function syncTurnClock(s,now=Date.now()){
+  if(s.phase==='review'&&s.pending?.stage==='supporter'&&now>=s.pending.supportOffer.expires){
+    skipSupporter(s,'Supporter opportunity expired. The card returned to its owner.');
+    return true;
+  }
   if(s.solo||s.phase!=='play')return false;
   if(!s.turnDeadline){s.turnDeadline=now+120000;return true;}
   if(now<s.turnDeadline)return false;
@@ -87,11 +97,21 @@ export function finishReview(s,links) {
   if (!links.length&&p.challenge) {
     p.challenge=null;p.votes={};p.stage=null;p.uid=crypto.randomUUID();delete p.ruling;delete p.reviewJob;log(s,'The challenge was declined. Review the original explanation.');return;
   }
+  if(!links.length&&s.options.support&&!s.solo&&!p.supportOffer&&!p.support){
+    p.supportOffer={by:(s.turn+1)%s.players.length,originalUid:p.uid,reason:p.ruling?.summary??p.ruling?.reason,expires:Date.now()+120000};
+    p.stage='supporter';
+    log(s,s.players[p.supportOffer.by].name+' can explain the previous placement as Supporter.');
+    return;
+  }
   if (links.length) {
-    const receiver=p.challenge?.by??s.turn;
+    const receiver=p.supportOffer?.by??p.challenge?.by??s.turn;
     const base=points(p.id,links);
     const total=p.worked&&base>0?Math.ceil(base/2):base;
-    (s.discoveries??=[]).push({id:p.id,pos:key(p.x,p.y),links:links.map(l=>l.pos),text:p.challenge?.text??p.explanation,by:receiver,total,base});
+    (s.discoveries??=[]).push({id:p.id,pos:key(p.x,p.y),links:links.map(l=>l.pos),text:p.supportOffer?.text??p.challenge?.text??p.explanation,by:receiver,total,base});
+    if(p.supportOffer){
+      const lesson=s.learning?.find(l=>l.uid===p.uid);
+      if(lesson)lesson.pointsAwarded=total;
+    }
     award(s,receiver,total);
     if (p.support&&!p.challenge) award(s,p.support.by,2);
     s.board[key(p.x,p.y)]=p.id;
@@ -141,6 +161,29 @@ export function act(s,who,a) {
   }
   if(s.phase==='review'&&s.pending.stage){
     const p=s.pending, presenter=p.challenge?.by??s.turn;
+    if(a.type==='supportAnswer'||a.type==='skipSupporter'){
+      requireThat(p.supportOffer?.by===who,'Only the next player can take the Supporter opportunity.');
+      if(a.type==='skipSupporter'){
+        skipSupporter(s,active.name+' skipped the Supporter opportunity. The card returned to its owner.');
+        return;
+      }
+      requireThat(p.stage==='supporter'&&Date.now()<p.supportOffer.expires,'This Supporter opportunity is no longer open.');
+      const answer=short(a.text,1200);
+      requireThat(answer,'Explain how the cards connect.');
+      p.supportOffer.text=answer;
+      p.uid=crypto.randomUUID();
+      p.startedAt=Date.now();
+      p.stage='checking';
+      p.votes={};
+      p.worked=false;
+      delete p.ruling;
+      delete p.objections;
+      delete p.reviewJob;
+      log(s,active.name+' submitted a Supporter explanation.');
+      return;
+    }
+    if(p.supportOffer)requireThat(a.type==='chat','Finish the Supporter opportunity first.');
+
     if(a.type==='worked'){requireThat(who===presenter,'The presenter chooses whether to use half credit.');p.worked=true;log(s,active.name+' revealed module examples (half credit).');return;}
     if(a.type==='rescue'){requireThat(who!==presenter&&active.rescue>0&&short(a.text),'Spend a rescue token with a hint.');active.rescue--;p.rescue=short(a.text);log(s,active.name+' offered a rescue hint.');return;}
     if(a.type==='revise'){requireThat(who===presenter&&(p.stage==='learn'||p.ruling?.verdict==='unresolved')&&short(a.text,1200),'The presenter can clarify once.');if(p.challenge)p.challenge.text=short(a.text,1200);else p.explanation=short(a.text,1200);p.revised=true;p.stage=null;p.votes={};p.uid=crypto.randomUUID();delete p.ruling;delete p.reviewJob;delete p.aiError;delete p.objections;return;}
@@ -188,11 +231,11 @@ export function act(s,who,a) {
   }
   requireThat(s.phase==='review'&&(who!==s.turn||(a.type==='vote'&&s.pending.challenge)),'Only other players can review this move.');
   const p=s.pending;
-  if (a.type==='support'||a.type==='challenge') {
-    requireThat(s.options[a.type]&&!p.challenge&&!p.support,'That option is unavailable for this move.');
-    requireThat(a.type!=='challenge'||!s.challengeUsed,'A player has already challenged this round.');
+  if (a.type==='challenge') {
+    requireThat(s.options.challenge&&!p.challenge&&!p.support,'That option is unavailable for this move.');
+    requireThat(!s.challengeUsed,'A player has already challenged this round.');
     const message=short(a.text,1200);requireThat(message,'Write your explanation.');
-    p[a.type]={by:who,text:message};p.uid=crypto.randomUUID();p.votes={};if(a.type==='challenge')s.challengeUsed=true;
+    p.challenge={by:who,text:message};p.uid=crypto.randomUUID();p.votes={};s.challengeUsed=true;
     return;
   }
   requireThat(a.type==='vote','Unknown move.');
