@@ -128,3 +128,21 @@ dialog{border:1px solid var(--border);border-radius:16px;color:var(--ink);paddin
 .opener-choices{display:grid;gap:8px;margin:14px 0}
 .opener-choices>label,.opener-choices>div{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 14px;background:#f6f4fa;border:1px solid var(--border);border-radius:8px;min-height:44px}
 #openingClock{margin-left:auto;font-variant-numeric:tabular-nums;white-space:nowrap}
+
+.top{position:sticky;top:0;z-index:12}
+.score-strip{top:var(--header-height,70px)}
+html{scroll-padding-top:calc(var(--header-height,70px) + 10px)}
+.lobby-review-note{margin:10px 0 14px}
+.play-guide{color:var(--ink);line-height:1.5}
+.guide-intro{margin:8px 0 16px;color:var(--muted)}
+.guide-steps{counter-reset:guide;list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.guide-steps li{counter-increment:guide;position:relative;padding:12px 14px 12px 52px;background:#f4f1fa;border-radius:10px}
+.guide-steps li::before{content:counter(guide);position:absolute;left:13px;top:13px;width:26px;height:26px;display:grid;place-items:center;border-radius:50%;background:#685193;color:white;font-weight:700}
+.play-guide h3{font-size:1rem;margin:0}
+.play-guide p{margin:5px 0 8px}
+.guide-example{margin:16px 0;background:#edf6f1;border:1px solid #cbdfd3;border-radius:10px;padding:14px 16px}
+.guide-example b{font-size:.85rem;color:#345b48;margin-right:4px}
+.guide-example blockquote{margin:8px 0 0;color:#244738}
+.play-guide details{border-bottom:1px solid var(--border)}
+.play-guide summary{padding:12px 0;cursor:pointer;font-weight:600}
+.play-guide details p{padding:0 0 5px}
