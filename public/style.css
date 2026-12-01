@@ -135,14 +135,19 @@ html{scroll-padding-top:calc(var(--header-height,70px) + 10px)}
 .lobby-review-note{margin:10px 0 14px}
 .play-guide{color:var(--ink);line-height:1.5}
 .guide-intro{margin:8px 0 16px;color:var(--muted)}
-.guide-steps{counter-reset:guide;list-style:none;margin:0;padding:0;display:grid;gap:8px}
-.guide-steps li{counter-increment:guide;position:relative;padding:12px 14px 12px 52px;background:#f4f1fa;border-radius:10px}
-.guide-steps li::before{content:counter(guide);position:absolute;left:13px;top:13px;width:26px;height:26px;display:grid;place-items:center;border-radius:50%;background:#685193;color:white;font-weight:700}
 .play-guide h3{font-size:1rem;margin:0}
 .play-guide p{margin:5px 0 8px}
 .guide-example{margin:16px 0;background:#edf6f1;border:1px solid #cbdfd3;border-radius:10px;padding:14px 16px}
 .guide-example b{font-size:.85rem;color:#345b48;margin-right:4px}
 .guide-example blockquote{margin:8px 0 0;color:#244738}
-.play-guide details{border-bottom:1px solid var(--border)}
-.play-guide summary{padding:12px 0;cursor:pointer;font-weight:600}
-.play-guide details p{padding:0 0 5px}
+
+
+.play-guide .guide-intro{font-size:1.06rem;color:#453858;background:#f4f1fa;border-radius:10px;padding:14px 16px;margin:10px 0 18px}
+.guide-section{padding:15px 0;border-top:1px solid var(--border)}
+.guide-section h3{font-size:1.12rem;color:#392c54;margin:0 0 8px}
+.guide-section p{line-height:1.6}
+.guide-modes{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 14px;margin:12px 0 0}
+.guide-modes dt,.guide-option h4{font-weight:650;color:#453858}
+.guide-modes dd{margin:0}
+.guide-option{padding:4px 0 4px 12px;border-left:3px solid #c7badf;margin-top:12px}
+.guide-option h4{font-size:1rem;margin:0}
