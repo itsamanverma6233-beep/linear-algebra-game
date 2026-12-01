@@ -62,5 +62,5 @@ export async function soloStep(s,a,secret,ask=tutorJson){
     const explanation=await teach('Explain how the played card connects to every neighbor in two or three sentences. If you cannot connect them accurately set playable to false.',{card:DECK[m.id].name,neighbors:m.links.map(l=>DECK[l.id].name)});
     if(explanation.playable!==false){act(s,1,{type:'play',...m,text:explanation.text});return;}
   }catch{}
-  act(s,1,{type:'pass',ids:s.players[1].hand.slice(0,2)});s.feedback='The tutor passed. Practice hint: '+lessons[DECK[Object.values(s.board)[0]].module][1];
+  act(s,1,{type:'pass',ids:s.deck.length||s.discard.length?s.players[1].hand.slice(0,1):[]});s.feedback='The tutor passed. Practice hint: '+lessons[DECK[Object.values(s.board)[0]].module][1];
 }

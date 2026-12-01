@@ -159,17 +159,21 @@ export function act(s,who,a) {
     requireThat(s.phase==='play'&&s.turn===who,'Wait for your turn.');
     if (a.type==='pass') {
       requireThat(Array.isArray(a.ids),'Select the cards to exchange.');
-      const ids=[...new Set(a.ids)];
-      requireThat(ids.every(id=>active.hand.includes(id)),'Choose cards from your hand.');
-      active.hand=active.hand.filter(id=>!ids.includes(id));
-      // Use existing stock first so a newly discarded card only returns when necessary.
-      const drawn=[];
-      for (const id of ids) {const next=take(s);if(next===undefined) break;drawn.push(next);}
-      s.discard.push(...ids);
-      while (drawn.length<ids.length) drawn.push(take(s));
-      active.hand.push(...drawn);
-      recordTurnEvent(s,ids.length?'exchange':'pass',ids.length);
-      log(s,active.name+(ids.length?' exchanged '+ids.length+' cards and passed.':' passed without exchanging cards.'));
+      requireThat(a.ids.length<=1,'Exchange only one card per turn.');
+      if(a.ids.length){
+        const [id]=a.ids,index=active.hand.indexOf(id);
+        requireThat(index>=0,'Choose a card from your hand.');
+        // Draw from existing stock or discards before returning the exchanged card.
+        const replacement=take(s);
+        requireThat(replacement!==undefined,'No replacement card is available.');
+        active.hand[index]=replacement;
+        s.discard.push(id);
+        recordTurnEvent(s,'exchange',1);
+        log(s,active.name+' exchanged one card and passed.');
+      }else{
+        recordTurnEvent(s,'pass');
+        log(s,active.name+' passed without exchanging cards.');
+      }
       advance(s);return;
     }
     requireThat(active.hand.includes(a.id)&&Number.isSafeInteger(a.x)&&Number.isSafeInteger(a.y),'Select a card and an open space.');

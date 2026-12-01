@@ -45,11 +45,12 @@ test('printed pips, gaps and crossings',()=>{
 test('rejection restores hand and pass exchanges selected cards',()=>{
   const s=room(2),before=[...s.players[0].hand];
   play(s);act(s,1,{type:'vote',links:[]});assert.deepEqual(s.players[0].hand,before);assert.equal(s.players[0].score,0);
-  const ids=s.players[1].hand.slice(0,3);act(s,1,{type:'pass',ids});assert.equal(s.players[1].hand.length,6);assert.deepEqual(s.discard,ids);assert.equal(s.turn,0);
+  assert.throws(()=>act(s,1,{type:'pass',ids:s.players[1].hand.slice(0,2)}),/only one/);
+  const ids=s.players[1].hand.slice(0,1);act(s,1,{type:'pass',ids});assert.equal(s.players[1].hand.length,6);assert.deepEqual(s.discard,ids);assert.equal(s.turn,0);
   assert.ok(ids.every(id=>!s.players[1].hand.includes(id)));
   for(let seat=0;seat<2;seat++){
     const event=view(s,seat).turnEvents.at(-1);
-    assert.equal(event.kind,'exchange');assert.equal(event.count,3);assert.equal(event.by,1);
+    assert.equal(event.kind,'exchange');assert.equal(event.count,1);assert.equal(event.by,1);
     assert.equal(event.ids,undefined);
   }
   act(s,0,{type:'pass',ids:[]});assert.equal(s.turnEvents.at(-1).kind,'pass');
@@ -79,7 +80,8 @@ test('partial and flexible approvals',()=>{
 });
 test('small module limit, stock recycling, turn ownership and hand privacy',()=>{
   const s=room(2,{modules:[0]});assert.equal(s.deck.length,0);
-  act(s,0,{type:'pass',ids:[...s.players[0].hand]});assert.equal(s.players[0].hand.length,6);
+  assert.throws(()=>act(s,0,{type:'pass',ids:s.players[0].hand.slice(0,1)}),/No replacement/);
+  act(s,0,{type:'pass',ids:[]});assert.equal(s.players[0].hand.length,6);
   assert.throws(()=>act(s,0,{type:'pass',ids:[]}),/turn/);
   const v=view(s,1);assert.ok(!('deck'in v));assert.ok(v.players.every(p=>!('hand'in p)&&!('token'in p)));
   assert.throws(()=>room(3,{modules:[0]}),/more modules/);
