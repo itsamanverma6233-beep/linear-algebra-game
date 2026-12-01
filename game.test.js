@@ -269,8 +269,8 @@ test('teaching gets a second accuracy audit and preserves existing follow-up que
 });
 test('an incomplete AI review retries once and never awards approval from missing checks',async()=>{
  const p={id:0,links:[{id:1}],explanation:'Example explanation.',objections:[]};let calls=0;
- const result=await assessExplanation(p,'test',async messages=>{calls++;if(calls===1)return {reason:'Incomplete.'};assert.ok(messages.at(-1).content.includes('exactly 1 connection'));return {reason:'The required explanation is missing.',connections:[{index:0,status:'missing',reason:'No sufficient explanation.'}],objections:[]};});
- assert.equal(result.verdict,'incorrect');assert.equal(calls,2);
+ const result=await assessExplanation(p,'test',async messages=>{calls++;if(calls===1)return {reason:'Incomplete.'};if(calls===2)assert.ok(messages.at(-1).content.includes('exactly 1 connection'));return {reason:'The required explanation is missing.',connections:[{index:0,status:'missing',reason:'No sufficient explanation.'}],objections:[]};});
+ assert.equal(result.verdict,'incorrect');assert.equal(calls,3);
  calls=0;await assert.rejects(assessExplanation(p,'test',async()=>{calls++;return {reason:'Still incomplete.'};}),/every connection/);assert.equal(calls,2);
 });
 
@@ -371,4 +371,19 @@ test('both referee checks receive full card dimensions and can accept a direct c
  });
  assert.equal(calls,2);
  assert.equal(ruling.verdict,'verified');
+});
+
+test('a fresh reading can recover an overlooked player-made link before the approval audit',async()=>{
+ const explanation='A row of a matrix is a horizontal list of entries.';
+ const pending={id:3,links:[{id:4}],explanation};
+ let checks=0;
+ const result=await assessExplanation(pending,'test',async messages=>{
+   assert.equal(JSON.parse(messages[1].content).submittedExplanation,explanation);
+   assert.match(messages[0].content,/There is no answer key/);
+   checks++;
+   if(checks===1)return {reason:'Missing link.',connections:[{index:0,status:'missing',reason:'No relationship identified.'}],objections:[]};
+   return {reason:'The explanation identifies a row of a matrix.',connections:[{index:0,status:'supported',quote:explanation,reason:'It states the relationship directly.'}],objections:[]};
+ });
+ assert.equal(result.verdict,'verified');
+ assert.equal(checks,3);
 });
