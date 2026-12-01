@@ -43,26 +43,14 @@ $('#rules').innerHTML=icon('book')+' Rulebook';$('#rules').onclick=guide;$('#cre
 $('#cheatnav').onclick=()=>{page='cheatsheet';render();};
 $('#playnav').onclick=()=>{page='play';render();};$('#decknav').onclick=()=>{page='library';lib=-1;search='';render();};
 function moduleList() {
-  return MODULES.map((name,index)=>{
-    const topics=moduleTopics[index];
-    return '<details class="module-preview" name="deck-topics" data-deck-module="'+index+'"><summary>'+dot(index)+'<span>'+esc(name)+'</span></summary><ul>'+topics.map(topic=>'<li>'+esc(topic)+'</li>').join('')+'</ul><div class="module-cards"></div></details>';
-  }).join('');
+  return MODULES.map((name,index)=>btn('openModule',dot(index)+'<span>'+esc(name)+'</span>','module','data-module-index="'+index+'"')).join('');
 }
 function home() {
   app.innerHTML=`<section class="hero"><div class="heroGrid"></div><div class="herocopy"><span class="heroTag">${icon('globe',14)} Solo & multiplayer</span><h1>Linear Algebra<br><em>Card Game</em></h1><p>Build a grid of concepts, explain how they connect, and earn points.</p><div class="heroStats"><span>${icon('players',17)} 1–6 players</span><i></i><span>${icon('cards',17)} 193 cards</span><i></i><span>${icon('grid',16)} 8 modules</span></div></div><canvas id="art" aria-label="Illustrated Vector, Basis and Matrix playing cards" role="img"></canvas></section>
   <div class="homegrid"><section class="panel lobbyform"><div class="sectionheading"><span class="sectionicon">${icon('players',23)}</span><h2>Game lobby</h2></div><div class="tabs" aria-label="Room action">${btn('soloTab','Solo with AI',mode==='solo'?'selected':'')}${btn('createTab',icon('plus',16)+' Create a room',mode==='create'?'selected':'','aria-pressed="'+(mode==='create')+'"')}${btn('joinTab',icon('join',16)+' Join a room',mode==='join'?'selected':'','aria-pressed="'+(mode==='join')+'"')}</div>
   <form id="entry"><label>Your name<div class="fieldwrap">${icon('person')}<input id="name" autocomplete="nickname" placeholder="Enter your name" maxlength="24" required value="${esc(name)}"></div></label>${mode==='join'?'<label>Room code<input id="roomCode" autocapitalize="characters" maxlength="6" placeholder="Six-character code" required value="'+esc(code)+'"></label>':''}${mode==='solo'?'<label>Difficulty<select id="difficulty"><option value="beginner">Beginner (easier cards, 5 hints)</option><option value="intermediate">Intermediate (4 modules, 3 hints)</option><option value="advanced">Advanced (all 8 modules, 2 hints)</option></select></label>':''}<button class="primary full">${icon(mode==='create'?'plus':'join',17)} ${mode==='solo'?'Start solo match':mode==='create'?'Create room':'Join room'}</button><p class="hint">${mode==='solo'?'Play against a Groq AI tutor and ask questions as you go.':mode==='create'?'Share a room code to invite your players.':'Get the room code from your host.'}</p></form></section>
-  <section class="panel deckpanel"><div class="sectionheading"><span class="sectionicon peach">${icon('layers',23)}</span><h2>Explore the deck</h2></div><p class="subtext">Choose a module to see its topics and cards.</p><div class="modulelist">${moduleList()}</div></section></div>`;
+  <section class="panel deckpanel"><div class="sectionheading"><span class="sectionicon peach">${icon('layers',23)}</span><h2 id="deckOverview" tabindex="-1">Explore the deck</h2></div><p class="subtext">Choose a module to see its topics and cards.</p><div class="modulelist">${moduleList()}</div></section></div>`;
   drawHero($('#art'));
-  for(const preview of app.querySelectorAll('[data-deck-module]')){
-    preview.addEventListener('toggle',()=>{
-      const cards=preview.querySelector('.module-cards');
-      if(!preview.open||cards.hasChildNodes())return;
-      const module=Number(preview.dataset.deckModule);
-      const items=DECK.flatMap((card,id)=>card.module===module?[btn('inspect',cardImg(id,true),'printcard','data-id="'+id+'"')]:[]);
-      cards.innerHTML='<p>'+items.length+' cards</p><div class="module-card-strip" role="region" aria-label="'+esc(MODULES[module])+' cards" tabindex="0">'+items.join('')+'</div>';
-    });
-  }
   $('#entry').onsubmit=e=>{e.preventDefault();enter();};
 }
 function cheatSheet() {
@@ -80,12 +68,20 @@ function cheatSheet() {
   $('#cheatSearch').oninput=update;$('#cheatModule').onchange=update;update();
 }
 function library() {
-  app.innerHTML='<section class="panel lib"><h1>Card library</h1><p class="subtext">Browse the 193 cards by module or concept.</p><div class="actions"><a class="primary" href="./LinearAlgebraGame.pdf" download="LinearAlgebraGame.pdf">Download printable cards &amp; rules (PDF)</a></div><p class="hint">Print pages 8–17 for the cards at actual size. The complete PDF includes the rules, score tracker and blank cards. Cut along the printed guides.</p><div class="filters"><label>Module<select id="moduleSelect"><option value="-1">All modules</option>'+MODULES.map((m,i)=>'<option value="'+i+'" '+(lib===i?'selected':'')+'>'+m+'</option>').join('')+'</select></label><label>Search<input id="search" type="search" value="'+esc(search)+'" placeholder="Find a card"></label></div><div id="results"></div></section>';
-  $('#moduleSelect').onchange=e=>{lib=+e.target.value;showCards();};$('#search').oninput=e=>{search=e.target.value;showCards();};showCards();
+  const moduleName=MODULES[lib];
+  const overview=moduleName&&!state?btn('deckOverview','Back to deck overview','textbtn'):'';
+  const title=moduleName||'Card library';
+  const topics=moduleName?'<section class="module-topics"><h2>Topics covered</h2><ul>'+moduleTopics[lib].map(topic=>'<li>'+esc(topic)+'</li>').join('')+'</ul></section><h2>Cards</h2>':'';
+  app.innerHTML='<section class="panel lib">'+overview+'<h1 id="libraryTitle" tabindex="-1">'+esc(title)+'</h1>'+
+    '<p class="subtext">Browse the cards by module or concept.</p><div class="actions"><a class="primary" href="./LinearAlgebraGame.pdf" download="LinearAlgebraGame.pdf">Download printable cards &amp; rules (PDF)</a></div><p class="hint">Print pages 8–17 for the cards at actual size. The complete PDF includes the rules, score tracker and blank cards. Cut along the printed guides.</p>'+
+    '<div class="filters"><label>Module<select id="moduleSelect"><option value="-1">All modules</option>'+MODULES.map((m,i)=>'<option value="'+i+'" '+(lib===i?'selected':'')+'>'+esc(m)+'</option>').join('')+'</select></label><label>Search<input id="search" type="search" value="'+esc(search)+'" placeholder="Find a card"></label></div>'+topics+'<div id="results"></div></section>';
+  $('#moduleSelect').onchange=e=>{lib=Number(e.target.value);render();};
+  $('#search').oninput=e=>{search=e.target.value;showCards();};
+  showCards();
 }
 function showCards() {
   const filtered=DECK.map((c,id)=>({c,id})).filter(({c})=>(lib<0||c.module===lib)&&(c.name+' '+c.code).toLowerCase().includes(search.toLowerCase()));
-  $('#results').innerHTML='<p class="hint">'+filtered.length+' cards</p><div class="collection">'+filtered.map(({id})=>btn('inspect',cardImg(id),'printcard','data-id="'+id+'"')).join('')+'</div>';
+  $('#results').innerHTML='<p class="hint">'+filtered.length+' cards</p><div class="collection">'+filtered.map(({id})=>btn('inspect',cardImg(id,true),'printcard','data-id="'+id+'"')).join('')+'</div>';
 }
 function inspect(id) {
   const c=DECK[id];modal(c.name,'<div class="inspect">'+cardImg(id)+'<p>'+esc(c.code)+' ('+MODULES[c.module]+')<br>'+c.points+' base point'+(c.points===1?'':'s')+'</p><p>Edge bonuses (top, right, bottom, left)<br><b>'+c.pips.map(v=>v>0?'+'+v:String(v)).join(' / ')+'</b></p></div>');
@@ -435,6 +431,10 @@ document.addEventListener('click',async e=>{
     case 'soloNext':await move({type:'soloNext'});return;
     case 'createTab':mode='create';render();return;
     case 'joinTab':mode='join';render();return;
+    case 'openModule':
+      lib=Number(b.dataset.moduleIndex);search='';page='library';render();$('#libraryTitle')?.focus();return;
+    case 'deckOverview':
+      page='play';render();$('#deckOverview')?.focus();return;
     case 'inspect':inspect(id);return;
     case 'invite':await invite();return;
     case 'copyInvite':await copyInvite();return;
