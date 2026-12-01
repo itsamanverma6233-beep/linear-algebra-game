@@ -94,7 +94,7 @@ export function storeLearning(s,p,ruling,teaching){
   return lesson;
 }
 
-const PEER_REVIEW_MS=45000, PEER_APPEAL_MS=15000, PEER_AI_MS=20000;
+const PEER_REVIEW_MS=45000, PEER_APPEAL_MS=20000, PEER_AI_MS=20000;
 function reviewPresenter(s){return s.pending.supportOffer?.text?s.pending.supportOffer.by:s.pending.challenge?.by??s.turn;}
 function reviewSeats(s){const presenter=reviewPresenter(s);return s.players.flatMap((_,i)=>i===presenter?[]:[i]);}
 export function peerReviewTotals(p){

@@ -102,3 +102,14 @@ dialog{border:1px solid var(--border);border-radius:16px;color:var(--ink);paddin
 .lesson-panel select{text-overflow:ellipsis}
 
 .hintcard p,.timeline-list .move-entry .timeline-answer,.timeline-list .move-entry .timeline-reason{white-space:pre-wrap}
+
+.peer-panel{--stage-bg:#f3f1fa;--stage-line:#ded8ed;--stage-ink:#4c3d72}
+.peer-panel[data-stage="appeal"]{--stage-bg:#fff5e4;--stage-line:#ead5ae;--stage-ink:#745019}
+.peer-panel[data-stage="checking"]{--stage-bg:#edf4fb;--stage-line:#cddfec;--stage-ink:#345774}
+.peer-panel .sectionheading{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;padding:12px 14px;margin-bottom:14px;border:1px solid var(--stage-line);border-radius:10px;background:var(--stage-bg);color:var(--stage-ink)}
+.peer-panel .sectionheading h2{margin:0;color:inherit}
+.peer-panel #reviewClock{padding:3px 8px;border:1px solid var(--stage-line);border-radius:6px;background:#fff;color:var(--stage-ink);font-size:.9rem}
+.peer-panel #reviewClock.urgent{color:#8b3a20}
+.public-reviews .review-choice.agree,.ai-decision.accepted{background:#edf6f0;color:#23563a}
+.public-reviews .review-choice.disagree,.ai-decision.declined{background:#fcf0ef;color:#813e39}
+.timeline-list .ai-decision{border:1px solid currentColor;border-color:color-mix(in srgb,currentColor 22%,transparent);padding:10px 12px}

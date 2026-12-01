@@ -598,7 +598,8 @@ test('six seats apply the decided-vote formula, conceal early votes, and reuse a
  const votes=await Promise.all([t.vote(2,'agree','Good reason'),t.vote(3,'agree'),t.vote(4,'unsure'),t.vote(5,'unsure')]);
  assert.ok(votes.every(v=>v.status===200));
  const interim=await t.send(1);assert.equal(interim.state.pending.stage,'appeal');assert.equal(interim.state.pending.tableRuling.verdict,'verified');assert.equal(interim.state.pending.canAppeal,true);
- assert.ok(interim.state.pending.appealDeadline-Date.now()<=15000);
+ const appealRemaining=interim.state.pending.appealDeadline-Date.now();
+ assert.ok(appealRemaining>19000&&appealRemaining<=20000);
  assert.equal(interim.state.board['1,0'],undefined);assert.equal(interim.state.players[0].score,0);assert.equal(t.assessCalls.length,0);
  assert.equal((await t.appeal(2,reason)).status,400);
  const final=await t.appeal(1,reason);assert.equal(final.status,200,final.error);
