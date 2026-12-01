@@ -1251,6 +1251,7 @@ export const DECK = [
   "code": "M3-104",
   "module": 3,
   "name": "There is a matrix C such that CA = I",
+  "statement": "There is an n × n matrix C such that CA = I",
   "points": 3,
   "pips": [
    0,
@@ -1263,6 +1264,7 @@ export const DECK = [
   "code": "M3-105",
   "module": 3,
   "name": "There is a matrix D such that AD = I",
+  "statement": "There is an n × n matrix D such that AD = I",
   "points": 3,
   "pips": [
    -2,

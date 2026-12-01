@@ -353,3 +353,22 @@ test('turn expires once without taking cards or points and pauses during review'
  play(s);
  assert.equal(syncTurnClock(s,Date.now()+360000),false);
 });
+
+test('both referee checks receive full card dimensions and can accept a direct consequence',async()=>{
+ const square=DECK.findIndex(card=>card.code==='M3-108');
+ const left=DECK.findIndex(card=>card.code==='M3-104');
+ const right=DECK.findIndex(card=>card.code==='M3-105');
+ assert.match(reviewEvidence({id:left,links:[{id:square}]}).playedCard,/n × n matrix C/);
+ assert.match(reviewEvidence({id:square,links:[{id:right}]}).requiredConnections[0].concept,/n × n matrix D/);
+ const explanation='A is also a square matrix.';
+ let calls=0;
+ const ruling=await assessExplanation({id:square,links:[{id:left}],explanation},'test',async messages=>{
+   calls++;
+   const evidence=JSON.parse(messages[1].content);
+   assert.match(evidence.requiredConnections[0].concept,/n × n matrix C/);
+   assert.match(messages[0].content,/A is also a square matrix/);
+   return {reason:'The dimensions in CA = I force A to be square.',connections:[{index:0,status:'supported',quote:explanation,reason:'The answer states a direct consequence of the card.'}],objections:[]};
+ });
+ assert.equal(calls,2);
+ assert.equal(ruling.verdict,'verified');
+});
