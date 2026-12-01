@@ -113,3 +113,10 @@ dialog{border:1px solid var(--border);border-radius:16px;color:var(--ink);paddin
 .public-reviews .review-choice.agree,.ai-decision.accepted{background:#edf6f0;color:#23563a}
 .public-reviews .review-choice.disagree,.ai-decision.declined{background:#fcf0ef;color:#813e39}
 .timeline-list .ai-decision{border:1px solid currentColor;border-color:color-mix(in srgb,currentColor 22%,transparent);padding:10px 12px}
+
+.connection-lesson .connection-lesson-content{align-items:start;gap:16px 24px}
+.connection-lesson .connection-lesson-content>div{min-width:0}
+.connection-lesson h3{margin:0 0 8px}
+.connection-lesson .lesson-example{padding:14px 16px;background:#f5f3fa;color:#38314c;border:1px solid #ded8eb;border-inline-start:3px solid #9682b6;border-radius:8px;max-width:100%;overflow-x:auto}
+.connection-lesson details h3{margin-top:14px}
+@media(max-width:700px){.connection-lesson .lesson-example{padding:12px 14px}}

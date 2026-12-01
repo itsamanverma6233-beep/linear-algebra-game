@@ -319,7 +319,7 @@ function practicePanel(lesson) {
 function lessonFallback(lesson) {
   const modules=[...new Set([lesson.cardId,...(lesson.neighborIds??[])].map(id=>DECK[id]?.module).filter(m=>m!==undefined))];
   const loading=lesson.teachingJob?.expires>Date.now();
-  const examples=modules.map(m=>'<details><summary>'+esc(MODULES[m])+' revision example</summary><p>'+math(lessons[m][0])+'</p><div class="lesson-example">'+math(lessons[m][2])+'</div></details>').join('');
+  const examples=modules.map(m=>'<details><summary>'+esc(MODULES[m])+' revision example</summary><h3>Theory behind the cards</h3><p>'+math(lessons[m][0])+'</p><h3>Worked example</h3><div class="lesson-example">'+math(lessons[m][2])+'</div></details>').join('');
   return '<p>'+esc(loading?'Preparing the theory and worked example…':lesson.teachingError||'The AI worked example is unavailable.')+'</p>'+examples+(loading?'':btn('retryLesson','Retry learning example','secondary','data-lesson="'+esc(lesson.uid)+'"'));
 }
 function builtInLesson(lesson){
