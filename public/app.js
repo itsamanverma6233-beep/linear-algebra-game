@@ -16,7 +16,7 @@ const color=['#a7d7c9','#edce85','#c6aed9','#edac9e','#9dc6ac','#96c9e5','#e9afc
 const symbols=['v','≡','↦','A','ℝ','λ','⊥','Aᵀ'];
 const btn=(action,label,cls='secondary',extra='')=>'<button class="'+cls+'" data-action="'+action+'" '+extra+'>'+label+'</button>';
 const dot=i=>'<span class="modicon" style="--c:'+color[i]+'">'+symbols[i]+'</span>';
-const cardImg=(id)=>'<img draggable="false" src="./cards/'+id+'.webp" alt="'+esc(DECK[id].name+', '+DECK[id].points+' points, '+DECK[id].code)+'">';
+const cardImg=(id,lazy=false)=>'<img draggable="false"'+(lazy?' loading="lazy" width="344" height="344"':'')+' src="./cards/'+id+'.webp" alt="'+esc(DECK[id].name+', '+DECK[id].points+' points, '+DECK[id].code)+'">';
 const args=new URLSearchParams(location.search);
 let code=(args.get('room')||'').toUpperCase().slice(0,6),token='',state=null,revision=0,mode=code?'join':'create',page='play',busy=false,polling=false,lib=-1,search='',lastNotice;
 let practiceDrafts={},selectedLessonId='',presenceAt=0;
@@ -45,15 +45,24 @@ $('#playnav').onclick=()=>{page='play';render();};$('#decknav').onclick=()=>{pag
 function moduleList() {
   return MODULES.map((name,index)=>{
     const topics=moduleTopics[index];
-    return '<details class="module-preview" name="deck-topics"><summary>'+dot(index)+'<span>'+esc(name)+'</span></summary><ul>'+topics.map(topic=>'<li>'+esc(topic)+'</li>').join('')+'</ul></details>';
+    return '<details class="module-preview" name="deck-topics" data-deck-module="'+index+'"><summary>'+dot(index)+'<span>'+esc(name)+'</span></summary><ul>'+topics.map(topic=>'<li>'+esc(topic)+'</li>').join('')+'</ul><div class="module-cards"></div></details>';
   }).join('');
 }
 function home() {
   app.innerHTML=`<section class="hero"><div class="heroGrid"></div><div class="herocopy"><span class="heroTag">${icon('globe',14)} Solo & multiplayer</span><h1>Linear Algebra<br><em>Card Game</em></h1><p>Build a grid of concepts, explain how they connect, and earn points.</p><div class="heroStats"><span>${icon('players',17)} 1–6 players</span><i></i><span>${icon('cards',17)} 193 cards</span><i></i><span>${icon('grid',16)} 8 modules</span></div></div><canvas id="art" aria-label="Illustrated Vector, Basis and Matrix playing cards" role="img"></canvas></section>
   <div class="homegrid"><section class="panel lobbyform"><div class="sectionheading"><span class="sectionicon">${icon('players',23)}</span><h2>Game lobby</h2></div><div class="tabs" aria-label="Room action">${btn('soloTab','Solo with AI',mode==='solo'?'selected':'')}${btn('createTab',icon('plus',16)+' Create a room',mode==='create'?'selected':'','aria-pressed="'+(mode==='create')+'"')}${btn('joinTab',icon('join',16)+' Join a room',mode==='join'?'selected':'','aria-pressed="'+(mode==='join')+'"')}</div>
   <form id="entry"><label>Your name<div class="fieldwrap">${icon('person')}<input id="name" autocomplete="nickname" placeholder="Enter your name" maxlength="24" required value="${esc(name)}"></div></label>${mode==='join'?'<label>Room code<input id="roomCode" autocapitalize="characters" maxlength="6" placeholder="Six-character code" required value="'+esc(code)+'"></label>':''}${mode==='solo'?'<label>Difficulty<select id="difficulty"><option value="beginner">Beginner (easier cards, 5 hints)</option><option value="intermediate">Intermediate (4 modules, 3 hints)</option><option value="advanced">Advanced (all 8 modules, 2 hints)</option></select></label>':''}<button class="primary full">${icon(mode==='create'?'plus':'join',17)} ${mode==='solo'?'Start solo match':mode==='create'?'Create room':'Join room'}</button><p class="hint">${mode==='solo'?'Play against a Groq AI tutor and ask questions as you go.':mode==='create'?'Share a room code to invite your players.':'Get the room code from your host.'}</p></form></section>
-  <section class="panel deckpanel"><div class="sectionheading"><span class="sectionicon peach">${icon('layers',23)}</span><h2>Explore the deck</h2></div><p class="subtext">Choose a module to see the topics it covers.</p><div class="modulelist">${moduleList()}</div></section></div>`;
+  <section class="panel deckpanel"><div class="sectionheading"><span class="sectionicon peach">${icon('layers',23)}</span><h2>Explore the deck</h2></div><p class="subtext">Choose a module to see its topics and cards.</p><div class="modulelist">${moduleList()}</div></section></div>`;
   drawHero($('#art'));
+  for(const preview of app.querySelectorAll('[data-deck-module]')){
+    preview.addEventListener('toggle',()=>{
+      const cards=preview.querySelector('.module-cards');
+      if(!preview.open||cards.hasChildNodes())return;
+      const module=Number(preview.dataset.deckModule);
+      const items=DECK.flatMap((card,id)=>card.module===module?[btn('inspect',cardImg(id,true),'printcard','data-id="'+id+'"')]:[]);
+      cards.innerHTML='<p>'+items.length+' cards</p><div class="module-card-strip" role="region" aria-label="'+esc(MODULES[module])+' cards" tabindex="0">'+items.join('')+'</div>';
+    });
+  }
   $('#entry').onsubmit=e=>{e.preventDefault();enter();};
 }
 function cheatSheet() {
