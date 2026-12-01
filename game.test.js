@@ -667,24 +667,22 @@ test('opening ballots stay private, count each player once, and preserve all car
  assert.deepEqual(view(s,0).opening.myVote,[a,b]);
  assert.throws(()=>act(s,0,{type:'openerVote',ids:[c]}));
  for(const [i,ids] of [[1,[b,b]],[2,[]],[3,[c]],[4,[a]]])act(s,i,{type:'openerVote',ids});
- assert.deepEqual(s.opening.counts,[2,2,1]);
- assert.throws(()=>act(s,0,{type:'openerTie',id:b}));
- assert.throws(()=>act(s,3,{type:'openerTie',id:c}));
- act(s,3,{type:'openerTie',id:a});
+ assert.deepEqual(s.turnEvents[0].counts,[2,2,1]);
+ assert.throws(()=>act(s,3,{type:'openerTie',id:b}));
  assert.equal(s.board['0,0'],a);assert.equal(s.turn,3);assert.ok(s.turnDeadline>Date.now());
  const all=[...s.deck,...Object.values(s.board),...s.players.flatMap(p=>p.hand)];
  assert.equal(all.length,DECK.length);assert.equal(new Set(all).size,DECK.length);
- assert.equal(s.turnEvents[0].method,'starter');
+ assert.equal(s.turnEvents[0].method,'earliest');
 });
 
-test('opening timeouts resolve a unique lead, all abstentions and a disconnected tie breaker',async()=>{
+test('opening timeouts resolve a unique lead, all abstentions without a second timer',async()=>{
  const {syncTurnClock}=await import('./game.js');
  for(const abstain of [true,false]){
    const s=room(4,{pickOpener:true});
    const cards=[...s.opening.cards],deadline=s.opening.deadline;
    if(!abstain)act(s,0,{type:'openerVote',ids:[cards[1]]});
    syncTurnClock(s,deadline);
-   if(abstain){assert.deepEqual(s.opening.leaders,cards);syncTurnClock(s,s.opening.deadline);}
+   if(abstain)assert.equal(s.turnEvents[0].method,'noPicks');
    assert.equal(s.phase,'play');assert.ok(cards.includes(s.board['0,0']));
    if(!abstain)assert.equal(s.board['0,0'],cards[1]);
    assert.equal(s.turnEvents.length,1);assert.ok(s.players.every(p=>p.score===0));
@@ -704,4 +702,15 @@ for(const n of [4,5])test(n+' simulated players finish a match after choosing an
    if(s.pending?.stage==='appeal')syncTurnClock(s,s.pending.appealDeadline);
  }
  assert.equal(s.phase,'over');assert.ok(s.winners.length);assert.ok(s.learning.some(l=>l.verdict==='incorrect'));assert.ok(s.learning.some(l=>l.verdict==='verified'));
+});
+
+test('three independent picks use submission order, and a multi-pick uses selection order',()=>{
+ for(const multi of [false,true]){
+   const s=room(3,{pickOpener:true});const [a,b,c]=s.opening.cards;
+   act(s,2,{type:'openerVote',ids:multi?[c,a]:[c]});
+   assert.equal(view(s,0).opening.priority,undefined);
+   act(s,0,{type:'openerVote',ids:[a]});
+   act(s,1,{type:'openerVote',ids:multi?[c]:[b]});
+   assert.equal(s.board['0,0'],c);assert.equal(s.turnEvents[0].method,'earliest');
+ }
 });

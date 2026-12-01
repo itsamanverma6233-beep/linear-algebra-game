@@ -36,7 +36,7 @@ function deal(s,opts) {
   requireThat(s.players.length>=2,'At least two players must join.');
   requireThat([20,30,40].includes(opts.target)&&['strict','adjacent','flexible'].includes(opts.mode),'Choose valid game settings.');
   const modules=[...new Set(opts.modules)].filter(n=>Number.isInteger(n)&&n>=0&&n<8);
-  const first=opts.first;
+  const first=s.peerReview?0:opts.first;
   requireThat(Number.isInteger(first)&&s.players[first],'Choose a starting player.');
   const deck=DECK.map((_,i)=>i).filter(i=>modules.includes(DECK[i].module)&&(!opts.easy||DECK[i].points<=2));
   const pickOpener=!s.solo&&opts.pickOpener===true;
@@ -48,7 +48,7 @@ function deal(s,opts) {
   for (let i=0;i<6;i++) for (let j=0;j<s.players.length;j++) s.players[(first+j)%s.players.length].hand.push(take(s));
   if(pickOpener){
     s.phase='opening';
-    s.opening={cards:s.deck.splice(-3),votes:{},deadline:Date.now()+20000};
+    s.opening={cards:s.deck.splice(-3),votes:{},priority:[],deadline:Date.now()+20000};
     return;
   }
   s.phase='play';
@@ -66,7 +66,10 @@ function tallyOpeners(s,now){
   o.counts=o.cards.map(id=>Object.values(o.votes).filter(v=>v.includes(id)).length);
   o.leaders=o.cards.filter((_,i)=>o.counts[i]===Math.max(...o.counts));
   if(o.leaders.length===1)placeOpener(s,o.leaders[0],'vote',now);
-  else o.deadline=now+20000;
+  else if(o.priority){
+    const earliest=o.priority.find(id=>o.leaders.includes(id));
+    placeOpener(s,earliest??o.cards[Math.floor(Math.random()*o.cards.length)],earliest===undefined?'noPicks':'earliest',now);
+  }else o.deadline=now+20000; // Finish opening votes created by older clients under their existing rules.
 }
 function log(s,message) {s.log.push(message);}
 function recordTurnEvent(s,kind,count=0){
@@ -241,6 +244,7 @@ export function act(s,who,a) {
     requireThat(!o.leaders&&!Object.hasOwn(o.votes,who),'Your opening vote is closed.');
     requireThat(Array.isArray(a.ids)&&a.ids.length<=3&&a.ids.every(id=>o.cards.includes(id)),'Select from the three opening cards.');
     o.votes[who]=[...new Set(a.ids)];
+    if(o.priority)for(const id of o.votes[who])if(!o.priority.includes(id))o.priority.push(id);
     if(Object.keys(o.votes).length===s.players.length)tallyOpeners(s,now);
     return;
   }
@@ -410,7 +414,7 @@ export function act(s,who,a) {
 export function view(s,me) {
   const {deck,discard,players,hints,learning,...shared}=s;
   if(s.opening){
-    const {votes,...opening}=s.opening;
+    const {votes,priority,...opening}=s.opening;
     shared.opening={...opening,ballots:Object.keys(votes).length,myVote:votes[me]};
   }
   if(s.peerReview&&s.pending){
