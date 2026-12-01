@@ -34,13 +34,13 @@ function take(s) {
 }
 function deal(s,opts) {
   requireThat(s.players.length>=2,'At least two players must join.');
-  requireThat([30,50].includes(opts.target)&&['strict','adjacent','flexible'].includes(opts.mode),'Choose valid game settings.');
+  requireThat([20,30,40].includes(opts.target)&&['strict','adjacent','flexible'].includes(opts.mode),'Choose valid game settings.');
   const modules=[...new Set(opts.modules)].filter(n=>Number.isInteger(n)&&n>=0&&n<8);
   const first=opts.first;
   requireThat(Number.isInteger(first)&&s.players[first],'Choose a starting player.');
   const deck=DECK.map((_,i)=>i).filter(i=>modules.includes(DECK[i].module)&&(!opts.easy||DECK[i].points<=2));
   requireThat(deck.length>=1+s.players.length*6,'Choose more modules to deal six cards to each player and one to the board.');
-  s.options={revisionPath:opts.revisionPath||'custom',hintLimit:opts.hintLimit??3,fair:opts.fair!==false,coop:!!opts.coop,target:opts.target,mode:opts.mode,modules,first,challenge:!!opts.challenge,support:!!opts.support};
+  s.options={hintLimit:opts.hintLimit??3,fair:opts.fair!==false,coop:!!opts.coop,target:opts.target,mode:opts.mode,modules,first,challenge:!!opts.challenge,support:!!opts.support};
   s.discoveries=[];s.appeals=[];s.players.forEach(p=>{p.rescue=1;});
   s.deck=shuffle(deck);s.board['0,0']=take(s);s.turn=first;
   for (let i=0;i<6;i++) for (let j=0;j<s.players.length;j++) s.players[(first+j)%s.players.length].hand.push(take(s));
