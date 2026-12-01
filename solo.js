@@ -1,7 +1,7 @@
-import {act,joinRoom,finishReview,requireThat} from './game.js';
+import {act,joinRoom,finishReview,storeLearning,requireThat} from './game.js';
 import {DECK} from './public/deck.js';
 import {available,connected,points} from './public/rules.js';
-import {tutorJson,assessExplanation,teachConnection,storeLearning} from './referee.js';
+import {tutorJson,assessExplanation,teachConnection} from './referee.js';
 import {lessons} from './public/learn.js';
 
 export function startSolo(s,difficulty='beginner'){
