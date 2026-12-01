@@ -39,13 +39,34 @@ function deal(s,opts) {
   const first=opts.first;
   requireThat(Number.isInteger(first)&&s.players[first],'Choose a starting player.');
   const deck=DECK.map((_,i)=>i).filter(i=>modules.includes(DECK[i].module)&&(!opts.easy||DECK[i].points<=2));
+  const pickOpener=!s.solo&&opts.pickOpener===true;
+  if(pickOpener)requireThat(deck.length>=3+s.players.length*6,'Choose enough modules for six cards each and three opening candidates.');
   requireThat(deck.length>=1+s.players.length*6,'Choose more modules to deal six cards to each player and one to the board.');
-  s.options={hintLimit:opts.hintLimit??3,fair:opts.fair!==false,coop:!!opts.coop,target:opts.target,mode:opts.mode,modules,first,challenge:!!opts.challenge,support:!!opts.support};
+  s.options={hintLimit:opts.hintLimit??3,fair:opts.fair!==false,pickOpener,coop:!s.peerReview&&!!opts.coop,target:opts.target,mode:opts.mode,modules,first,challenge:!s.peerReview&&!!opts.challenge,support:!!opts.support};
   s.discoveries=[];s.appeals=[];s.players.forEach(p=>{p.rescue=1;});
-  s.deck=shuffle(deck);s.board['0,0']=take(s);s.turn=first;
+  s.deck=shuffle(deck);if(!pickOpener)s.board['0,0']=take(s);s.turn=first;
   for (let i=0;i<6;i++) for (let j=0;j<s.players.length;j++) s.players[(first+j)%s.players.length].hand.push(take(s));
+  if(pickOpener){
+    s.phase='opening';
+    s.opening={cards:s.deck.splice(-3),votes:{},deadline:Date.now()+20000};
+    return;
+  }
   s.phase='play';
   if(!s.solo)s.turnDeadline=Date.now()+120000;
+}
+function placeOpener(s,id,method,now){
+  const {cards,counts}=s.opening;
+  s.board['0,0']=id;
+  s.deck.push(...cards.filter(card=>card!==id));shuffle(s.deck);
+  (s.turnEvents??=[]).push({uid:crypto.randomUUID(),kind:'opener',card:id,cards,counts,method,by:s.turn,createdAt:now,round:1});
+  delete s.opening;s.phase='play';s.turnDeadline=now+120000;
+}
+function tallyOpeners(s,now){
+  const o=s.opening;
+  o.counts=o.cards.map(id=>Object.values(o.votes).filter(v=>v.includes(id)).length);
+  o.leaders=o.cards.filter((_,i)=>o.counts[i]===Math.max(...o.counts));
+  if(o.leaders.length===1)placeOpener(s,o.leaders[0],'vote',now);
+  else o.deadline=now+20000;
 }
 function log(s,message) {s.log.push(message);}
 function recordTurnEvent(s,kind,count=0){
@@ -152,6 +173,11 @@ function canAppeal(s,who){
 }
 export function syncTurnClock(s,now=Date.now()){
   const p=s.pending;
+  if(s.phase==='opening'&&now>=s.opening.deadline){
+    if(!s.opening.leaders)tallyOpeners(s,now);
+    else{const leaders=s.opening.leaders;placeOpener(s,leaders[Math.floor(Math.random()*leaders.length)],'timeout',now);}
+    return true;
+  }
   if(s.peerReview&&s.phase==='review'){
     if(p.stage==='voting'&&now>=p.reviewDeadline){closePeerVotes(s,now);return true;}
     if(p.stage==='appeal'&&now>=p.appealDeadline){finishPeerReview(s,p.tableRuling);return true;}
@@ -204,6 +230,19 @@ export function act(s,who,a) {
   if (a.type==='start') {
     requireThat(who===0&&s.phase==='lobby','Only the host can start a waiting table.');
     deal(s,a.options);return;
+  }
+  if(a.type==='openerVote'||a.type==='openerTie'){
+    const o=s.opening,now=Date.now();
+    requireThat(s.phase==='opening'&&o&&now<o.deadline,'The opening selection has ended.');
+    if(a.type==='openerTie'){
+      requireThat(who===s.turn&&o.leaders?.includes(a.id),'Only the starting player may select a tied card.');
+      placeOpener(s,a.id,'starter',now);return;
+    }
+    requireThat(!o.leaders&&!Object.hasOwn(o.votes,who),'Your opening vote is closed.');
+    requireThat(Array.isArray(a.ids)&&a.ids.length<=3&&a.ids.every(id=>o.cards.includes(id)),'Select from the three opening cards.');
+    o.votes[who]=[...new Set(a.ids)];
+    if(Object.keys(o.votes).length===s.players.length)tallyOpeners(s,now);
+    return;
   }
   if(a.type==='practice'||a.type==='revealPractice'){
     const lesson=s.learning?.find(l=>l.uid===a.lessonId);requireThat(lesson,'This practice question is unavailable.');
@@ -370,6 +409,10 @@ export function act(s,who,a) {
 }
 export function view(s,me) {
   const {deck,discard,players,hints,learning,...shared}=s;
+  if(s.opening){
+    const {votes,...opening}=s.opening;
+    shared.opening={...opening,ballots:Object.keys(votes).length,myVote:votes[me]};
+  }
   if(s.peerReview&&s.pending){
     const p=s.pending;
     shared.pending={...p,canAppeal:p.stage==='appeal'&&canAppeal(s,me),voteCount:Object.keys(p.votes).length};

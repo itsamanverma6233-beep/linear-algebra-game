@@ -656,3 +656,52 @@ test('a failed appeal preserves the table result, while an unappealed decline gi
  await t.send(0,vote);d=await t.send(2,vote);
  assert.equal(d.state.learning.at(-1).placedBy,0);assert.equal(d.state.learning.at(-1).by,1);assert.equal(d.state.turn,1);assert.equal(t.assessCalls.length,0);
 });
+
+test('opening ballots stay private, count each player once, and preserve all cards',()=>{
+ const s=room(5,{pickOpener:true,first:3});
+ const [a,b,c]=s.opening.cards;
+ assert.deepEqual(s.board,{});assert.equal(s.turnDeadline,undefined);
+ assert.throws(()=>act(s,1,{type:'openerVote',ids:[-1]}));
+ act(s,0,{type:'openerVote',ids:[a,b]});
+ assert.equal(view(s,1).opening.votes,undefined);assert.equal(view(s,1).opening.myVote,undefined);
+ assert.deepEqual(view(s,0).opening.myVote,[a,b]);
+ assert.throws(()=>act(s,0,{type:'openerVote',ids:[c]}));
+ for(const [i,ids] of [[1,[b,b]],[2,[]],[3,[c]],[4,[a]]])act(s,i,{type:'openerVote',ids});
+ assert.deepEqual(s.opening.counts,[2,2,1]);
+ assert.throws(()=>act(s,0,{type:'openerTie',id:b}));
+ assert.throws(()=>act(s,3,{type:'openerTie',id:c}));
+ act(s,3,{type:'openerTie',id:a});
+ assert.equal(s.board['0,0'],a);assert.equal(s.turn,3);assert.ok(s.turnDeadline>Date.now());
+ const all=[...s.deck,...Object.values(s.board),...s.players.flatMap(p=>p.hand)];
+ assert.equal(all.length,DECK.length);assert.equal(new Set(all).size,DECK.length);
+ assert.equal(s.turnEvents[0].method,'starter');
+});
+
+test('opening timeouts resolve a unique lead, all abstentions and a disconnected tie breaker',async()=>{
+ const {syncTurnClock}=await import('./game.js');
+ for(const abstain of [true,false]){
+   const s=room(4,{pickOpener:true});
+   const cards=[...s.opening.cards],deadline=s.opening.deadline;
+   if(!abstain)act(s,0,{type:'openerVote',ids:[cards[1]]});
+   syncTurnClock(s,deadline);
+   if(abstain){assert.deepEqual(s.opening.leaders,cards);syncTurnClock(s,s.opening.deadline);}
+   assert.equal(s.phase,'play');assert.ok(cards.includes(s.board['0,0']));
+   if(!abstain)assert.equal(s.board['0,0'],cards[1]);
+   assert.equal(s.turnEvents.length,1);assert.ok(s.players.every(p=>p.score===0));
+ }
+});
+
+for(const n of [4,5])test(n+' simulated players finish a match after choosing an opener, including rejections and an exchange',async()=>{
+ const {syncTurnClock}=await import('./game.js');
+ const s=room(n,{pickOpener:true,target:20});s.peerReview=true;
+ const card=s.opening.cards[1];
+ for(let i=0;i<n;i++)act(s,i,{type:'openerVote',ids:i===1?[]:[card]});
+ for(let turn=0;s.phase!=='over'&&turn<300;turn++){
+   assert.equal(s.phase,'play');
+   if(turn===1){act(s,s.turn,{type:'pass',ids:s.players[s.turn].hand.slice(0,1)});continue;}
+   play(s);const by=s.turn;
+   for(let i=0;i<n;i++)if(i!==by)act(s,i,{type:'vote',choice:turn%4===0?'disagree':'agree',text:turn%4===0?'The necessary condition was missing.':''});
+   if(s.pending?.stage==='appeal')syncTurnClock(s,s.pending.appealDeadline);
+ }
+ assert.equal(s.phase,'over');assert.ok(s.winners.length);assert.ok(s.learning.some(l=>l.verdict==='incorrect'));assert.ok(s.learning.some(l=>l.verdict==='verified'));
+});

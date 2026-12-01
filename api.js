@@ -119,7 +119,7 @@ export async function api(request,db,secret,services={}) {
       if(retry)row=await read();const s=JSON.parse(row.data);
       if(a.type==='join')joinRoom(s,a.name,token);
       const me=meOf(s);if(me<0)return json({error:'Join this table first.'},403);
-      const mergeable=['join','heartbeat','chat','practice','revealPractice','retryLesson'].includes(a.type)||(boundActions.includes(a.type)&&a.submissionId&&a.submissionId===s.pending?.uid);
+      const mergeable=['openerVote','openerTie','join','heartbeat','chat','practice','revealPractice','retryLesson'].includes(a.type)||(boundActions.includes(a.type)&&a.submissionId&&a.submissionId===s.pending?.uid);
       if(!mergeable&&a.revision!==row.revision)return json({error:'The table changed. Review the latest move and try again.'},409);
       if(boundActions.includes(a.type)&&(a.submissionId||s.peerReview)&&a.submissionId!==s.pending?.uid)return json({error:'That submission has finished or changed. Review the current move.'},409);
       s.players[me].lastSeen=Date.now();

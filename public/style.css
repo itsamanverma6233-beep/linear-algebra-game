@@ -124,3 +124,7 @@ dialog{border:1px solid var(--border);border-radius:16px;color:var(--ink);paddin
 .connection-lesson>h2{margin:0 0 20px;font-size:1.35rem;line-height:1.3}
 .connection-lesson .connection-lesson-content{margin-top:16px}
 .connection-lesson .connection-lesson-content h3{font-size:1rem;margin:0 0 8px}
+
+.opener-choices{display:grid;gap:8px;margin:14px 0}
+.opener-choices>label,.opener-choices>div{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 14px;background:#f6f4fa;border:1px solid var(--border);border-radius:8px;min-height:44px}
+#openingClock{margin-left:auto;font-variant-numeric:tabular-nums;white-space:nowrap}
