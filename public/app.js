@@ -97,16 +97,17 @@ function home() {
     btn(value+'Tab',icon(symbol,16)+label,mode===value?'selected':'','aria-pressed="'+(mode===value)+'"')).join('');
   app.innerHTML=`<header class="mast"><div><div class="eyeline"><span class="inkline"></span>Linear algebra card game</div><h1>The card <em>table.</em></h1><p>Play a card, explain the connection, and build a grid of mathematical ideas.</p></div>
     <div class="specs"><span>${icon('players')} 1–6 players</span><span>${icon('cards')} ${DECK.length} cards</span></div></header>
-   <div class="table-entry"><section class="showtable ${exampleMove?'with-example':''}" aria-label="Interactive card preview">${tableEtching()}
-     <div class="table-inset"></div><div class="table-label">${icon('layers',16)} <span>${exampleMove?'Example move':'Deck preview'}</span></div>
-     <div class="fan-slot">${exampleMove?exampleSpread():spread()}</div>
-     <div class="sample-controls">${btn('sampleMode',icon(exampleMove?'layers':'link',15)+(exampleMove?'Browse cards':'See an example move'),'example-toggle','aria-pressed="'+exampleMove+'"')}<div class="sample-pagination">${btn('prevSample','‹','step','aria-label="Previous sample card"')}<span class="sample-count" aria-live="polite">${String(spreadIndex+1).padStart(2,'0')} / 08</span>${btn('nextSample','›','step','aria-label="Next sample card"')}</div></div>
-   </section><section class="seat-form"><div class="eyeline"><span class="inkline"></span>Game setup</div><h2>Take a seat.</h2>
+   <div class="table-entry"><section class="seat-form"><div class="eyeline"><span class="inkline"></span>Game setup</div><h2>Take a seat.</h2>
      <div class="mode-switch" role="group" aria-label="Play mode">${modeButtons}</div><p class="mode-help">${modeHelp[mode]}</p>
      <form id="entry"><label>Your name<input id="name" autocomplete="nickname" placeholder="Enter your name" maxlength="24" required value="${esc(name)}"></label>
      ${mode==='join'?'<label>Room code<input id="roomCode" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go" maxlength="6" placeholder="Six-character code" required value="'+esc(code)+'"></label>':''}
      ${mode==='solo'?'<label>Difficulty<select id="difficulty"><option value="beginner">Beginner</option><option value="intermediate">Intermediate</option><option value="advanced">Advanced</option></select></label>':''}
-     <button class="primary full">${icon(mode==='solo'?'cards':mode==='create'?'plus':'join',18)} ${mode==='solo'?'Start solo game':mode==='create'?'Create room':'Join room'}</button></form></section></div>
+     <button class="primary full">${icon(mode==='solo'?'cards':mode==='create'?'plus':'join',18)} ${mode==='solo'?'Start solo game':mode==='create'?'Create room':'Join room'}</button></form></section>
+   <section class="showtable ${exampleMove?'with-example':''}" aria-label="Interactive card preview">${tableEtching()}
+     <div class="table-inset"></div><div class="table-label">${icon('layers',16)} <span>${exampleMove?'Example move':'Deck preview'}</span></div>
+     <div class="fan-slot">${exampleMove?exampleSpread():spread()}</div>
+     <div class="sample-controls">${btn('sampleMode',icon(exampleMove?'layers':'link',15)+(exampleMove?'Browse cards':'See an example move'),'example-toggle','aria-pressed="'+exampleMove+'"')}<div class="sample-pagination">${btn('prevSample','‹','step','aria-label="Previous sample card"')}<span class="sample-count" aria-live="polite">${String(spreadIndex+1).padStart(2,'0')} / 08</span>${btn('nextSample','›','step','aria-label="Next sample card"')}</div></div>
+   </section></div>
    <section class="deck-index"><div class="indexhead"><h2 id="deckOverview" tabindex="-1">Explore the deck</h2><span>8 modules</span></div><div class="module-index">${moduleList()}</div></section>`;
   if($('#difficulty'))$('#difficulty').value=difficulty;
   $('#entry').onsubmit=e=>{e.preventDefault();enter();};
@@ -171,7 +172,7 @@ function showCards() {
   const summary=lib<0?'All modules':MODULES[lib];
   const nav=filtered.length>pageSize?'<div class="paging">'+btn('previousPage','Previous','secondary',libPage?'':'disabled')+'<span>Page '+(libPage+1)+' of '+Math.ceil(filtered.length/pageSize)+'</span>'+btn('nextPage','Next','secondary',start+pageSize>=filtered.length?'disabled':'')+'</div>':'';
   $('#results').innerHTML=(returnToOverview?btn('deckOverview','Back to deck overview','textbtn'):'')+'<div class="indexhead"><h2 id="libraryTitle" tabindex="-1">'+esc(summary)+'</h2><span role="status">'+filtered.length+' cards</span></div>'+
-    (lib>=0?'<details class="topic-list"><summary>Topics in this module</summary><ul>'+moduleTopics[lib].map(t=>'<li>'+esc(t)+'</li>').join('')+'</ul></details>':'')+
+    (lib>=0?'<details class="topic-list" open><summary>Topics in this module</summary><ul>'+moduleTopics[lib].map(t=>'<li>'+esc(t)+'</li>').join('')+'</ul></details>':'')+
     (filtered.length?MODULES.map((m,i)=>{
       const cards=pageCards.filter(entry=>entry.c.module===i);
       if(!cards.length)return '';
@@ -511,15 +512,16 @@ function game() {
   }else{
     turnHeading='<div class="turnbar"><b>'+esc(turnLabel)+'</b><span>'+state.options.mode+', '+state.options.target+' pts'+(state.finishing?' (final round)':'')+'</span></div>';
   }
-  const turnTools=over?finalStandings():(state.phase==='review'?review():placement())+hand();
+  const turnTools=over?finalStandings():hand()+(state.phase==='review'?review():placement());
   const messages=state.chat.length?state.chat.map(m=>
     '<article class="chat-message'+(m.who===state.me?' own-message':'')+'"><strong>'+esc(state.players[m.who].name)+'</strong><p>'+math(m.text)+'</p></article>'
   ).join(''):'<p class="hint">Ask a question or discuss a connection.</p>';
   app.innerHTML=roomTop(matchTitle)+
     '<section class="score-strip panel" aria-label="Scoreboard"><h2>Scoreboard</h2>'+seats()+'</section>'+
-    '<div class="gamecolumns inplay"><div class="flow">'+turnHeading+drawBoard()+'</div><aside class="flow turn-tools">'+turnTools+'</aside></div>'+
-    '<div class="table-records"><aside class="flow table-log"><details class="panel compact-panel" data-panel="discussion"><summary>Table discussion</summary>'+
-    '<div class="messages">'+messages+'</div><form id="chatForm"><input aria-label="Table message" id="chat" enterkeyhint="send" maxlength="500" placeholder="Message the table" value="'+esc(chat)+'"><button class="secondary">Send</button></form></details></aside></div>';
+    '<div class="gamecolumns inplay"><div class="flow play-column"><div class="board-frame">'+turnHeading+drawBoard()+'</div>'+turnTools+'</div>'+
+    '<aside class="flow table-log" aria-label="Move history and discussion"><div class="review-history"><section class="panel timeline-panel"><h2>Move timeline</h2><div class="timeline-list history-list">'+timeline()+'</div></section>'+learningPanel()+'</div>'+
+    '<details class="panel compact-panel" data-panel="discussion"><summary>'+ (state.solo?'Ask your AI tutor':'Table discussion') +'</summary>'+
+    '<div class="messages">'+messages+'</div><form id="chatForm"><input aria-label="'+(state.solo?'Question for your AI tutor':'Table message')+'" id="chat" enterkeyhint="send" maxlength="500" placeholder="'+(state.solo?'Ask for a hint or example':'Message the table')+'" value="'+esc(chat)+'"><button class="secondary">Send</button></form></details></aside></div>';
   const side=app.querySelector('.table-log');
   if(state.phase==='play'&&!state.solo&&state.turnDeadline){
     app.querySelector('.turnbar').insertAdjacentHTML('beforeend','<time id="turnClock" title="Turn passes at zero"></time>');
@@ -527,9 +529,7 @@ function game() {
   updateTurnClock();
 
   if(state.me===0&&state.phase==='play'&&state.turn!==0&&!state.players[state.turn].online)app.querySelector('.turnbar').insertAdjacentHTML('afterend',skipControl('skipTurn',state.turn));
-  app.querySelector('.table-records').insertAdjacentHTML('beforeend',learningPanel());
   if(state.solo){
-    const discussion=$('#chatForm').closest('details');discussion.querySelector('summary').textContent='Ask your AI tutor';$('#chat').placeholder='Ask for a hint or example';
     
     const tutorForm=$('#chatForm');
     tutorForm.insertAdjacentHTML('beforebegin','<div class="tutor-prompts">'+['Explain my last connection','Give me a small example'].filter((_,i)=>i||state.learning?.length).map(prompt=>btn('tutorPrompt',esc(prompt),'secondary','data-prompt="'+esc(prompt)+'"')).join('')+'</div>');
@@ -553,7 +553,6 @@ function game() {
   }
   if(state.options.coop)side.insertAdjacentHTML('afterbegin','<section class="panel"><h2>Team goal</h2><p>'+state.players.reduce((n,p)=>n+p.score,0)+' / '+state.options.target+' points</p></section>');
   if(state.appeals?.length){const a=state.appeals[0];side.insertAdjacentHTML('afterbegin','<section class="panel"><h2>Pending appeals ('+state.appeals.length+')'+'</h2><p>'+esc(state.players[a.by].name)+'<br>'+esc(DECK[a.id].name)+' with '+a.links.map(i=>esc(DECK[i].name)).join(', ')+'</p><blockquote>'+math(a.text)+'</blockquote>'+(a.ruling?'<p><strong>AI review</strong><br>'+math(a.ruling.reason)+'</p>':'')+(a.objections||[]).map(o=>'<p><strong>Objection</strong> '+math(o)+'</p>').join('')+'<p>'+a.total+' points under review. The host records the independent ruling.</p>'+appealControls(a)+'</section>');}
-  side.insertAdjacentHTML('afterbegin','<section class="panel timeline-panel"><h2>Move timeline</h2><div class="timeline-list history-list">'+timeline()+'</div></section>');
   if($('#chatForm'))$('#chatForm').onsubmit=async e=>{e.preventDefault();if(!chat.trim()||busy||tutorPending)return;
     const sent=chat;
     if(state.solo){tutorPending=true;tutorMessage='';render();}
