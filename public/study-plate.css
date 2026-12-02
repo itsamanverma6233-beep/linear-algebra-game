@@ -1,0 +1,49 @@
+.study-plate {
+  --sp-pine: #103c32;
+  --sp-paper: #f6f1db;
+  --sp-lime: #d5ef87;
+  --sp-coral: #ffae93;
+  --sp-rule: #4a6d60;
+  --sp-mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+  margin: 1.25rem 0;
+  padding: clamp(16px, 3.2vw, 30px);
+  color: var(--sp-paper);
+  background: var(--sp-pine);
+  container-type: inline-size;
+  text-align: left;
+}
+.sp-heading {display:grid;gap:5px;padding-bottom:18px}
+.sp-heading strong {font:normal clamp(23px,3vw,32px)/1.13 Georgia,serif;letter-spacing:-.035em}
+.sp-heading span {font-size:14px;line-height:1.45;color:#d6e2d5}
+.sp-body {display:grid;align-items:stretch;gap:18px}
+.sp-plot {min-width:0;display:flex;align-items:center;background:#123f35;border:1px solid var(--sp-rule);overflow:hidden}
+.sp-plot svg {display:block;width:100%;height:auto;overflow:visible}
+.sp-grid {fill:none;stroke:#91b399;stroke-opacity:.24;stroke-width:.8}
+.sp-axes,.sp-ticks path {fill:none;stroke:#d5e2ce;stroke-opacity:.68;stroke-width:1}
+.sp-ticks text {font:13px var(--sp-mono);fill:#c0d4be;stroke:var(--sp-pine);stroke-width:2px;paint-order:stroke}
+.sp-plot pattern {color:#749669}
+.sp-construction {fill:none;stroke:#d5dcbe;stroke-dasharray:3 3;stroke-width:1}
+.sp-math-type {font:italic 17px Georgia,serif;fill:var(--sp-paper);stroke:var(--sp-pine);stroke-width:3px;paint-order:stroke}
+.sp-origin {font-size:13px}
+.sp-u {color:var(--sp-lime)}
+.sp-v {color:var(--sp-coral)}
+.sp-sum {color:var(--sp-paper)}
+.sp-instruments {display:grid;align-content:center;min-width:0}
+.sp-control {display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 0;border-top:1px solid var(--sp-rule)}
+.sp-key {font:16px/1.25 var(--sp-mono);white-space:nowrap}
+.sp-key i {font:italic 22px Georgia,serif}
+.sp-stepper {display:flex;align-items:center;justify-content:space-between;gap:3px}
+.sp-stepper button {border:1px solid var(--sp-rule);background:transparent;color:var(--sp-paper);border-radius:0;font:20px/1 var(--sp-mono);width:44px;height:44px;padding:0;min-width:0;cursor:pointer;transition:background .12s}
+.sp-stepper button:hover:enabled,.sp-stepper button:focus-visible {background:#295146}
+.sp-stepper button:focus-visible {outline:2px solid var(--sp-lime);outline-offset:2px}
+.sp-stepper button:disabled {opacity:.37;cursor:default}
+.sp-count {display:block;min-width:26px;text-align:center;font:16px/1.25 var(--sp-mono);color:var(--sp-paper)}
+.sp-result {border-top:1px solid var(--sp-rule);padding-top:13px;display:grid;gap:4px}
+.sp-result span {font:13px/1.3 var(--sp-mono);color:#d6e2d5}
+.sp-result output {font:normal clamp(22px,3.5vw,30px)/1.2 Georgia,serif;letter-spacing:-.03em;color:var(--sp-paper)}
+@container (min-width:610px) {
+  .sp-body {grid-template-columns:minmax(0,1.55fr) minmax(215px,.8fr);gap:24px}
+}
+@media (prefers-reduced-motion:reduce) {
+  .sp-stepper button {transition:none}
+}
