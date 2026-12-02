@@ -27,7 +27,7 @@ export async function api(request,db,secret,services={}) {
         delete lesson.teachingRetryAt;
         if(teaching&&(!lesson.question||lesson.question===teaching.question))Object.assign(lesson,teaching,{unavailable:false});
         else {
-          lesson.teachingError=error?.retryAt?error.message:'The AI worked example is unavailable. You can use the revision examples below.';
+          lesson.teachingError=error?.retryAt?error.message:'The worked example is unavailable. You can try again.';
           lesson.teachingRetryAt=error?.retryAt;
         }
         if((await write(current,latest.revision)).meta.changes)return;
@@ -36,6 +36,20 @@ export async function api(request,db,secret,services={}) {
     if(services.waitUntil)services.waitUntil(generate().catch(()=>console.error('Could not save the worked example')));
     else await generate();
   };
+  const lessonDraft=lesson=>({
+    compactLesson:true,practiceQuestion:lesson.question,id:lesson.cardId??DECK.findIndex(c=>c.name===lesson.card),
+    links:(lesson.acceptedNeighborIds??lesson.neighborIds??lesson.neighbors.map(name=>DECK.findIndex(c=>c.name===name))).map(id=>({id})),
+    explanation:lesson.submitted
+  });
+  const claimAcceptedLesson=s=>{
+    if(!(typeof secret==='string'?secret:secret?.key))return null;
+    const lesson=s.learning?.findLast(l=>l.pointsAwarded!==undefined&&!l.example&&!l.teachingError&&!l.teachingJob);
+    if(!lesson)return null;
+    const id=crypto.randomUUID();
+    lesson.teachingJob={id,expires:Date.now()+120000};
+    return {draft:lessonDraft(lesson),lesson,id};
+  };
+  const dispatchLesson=job=>queueLesson(job.draft,job.lesson,job.id,job.lesson.uid);
   const claimReview=s=>{
     const p=s.pending,now=Date.now();
     if(s.phase!=='review'||!p||!['checking','dispute'].includes(p.stage)||p.ruling||p.aiError||p.reviewJob?.expires>now)return null;
@@ -50,7 +64,7 @@ export async function api(request,db,secret,services={}) {
         const ask=job.peer?(messages,key,send,options)=>tutorJson(messages,key,send,options,job.p.aiDeadline):undefined;
         ruling=await (services.assess??assessExplanation)(job.p,secret,ask);
       }catch(e){error=e.name==='RuleError'?e.message:'AI review unavailable. Retry or save the appeal.';retryAt=e.retryAt;}
-      let saved=false,committedRuling=false;
+      let saved=false,committedRuling=false,acceptedLesson;
       for(let retry=0;retry<24;retry++){
         const latest=await read(),s=JSON.parse(latest.data),p=s.pending;
         if(p?.uid!==job.uid||p.reviewJob?.id!==job.id){saved=true;break;}
@@ -69,11 +83,15 @@ export async function api(request,db,secret,services={}) {
           s.log.push('AI decision · '+ruling.verdict+' · '+ruling.reason);
           if(ruling.verdict!=='unresolved'||p.supportOffer)finishReview(s,ruling.verdict==='verified'?p.links:[]);
         }
-        if((await write(s,latest.revision)).meta.changes){saved=true;committedRuling=!s.peerReview&&Boolean(ruling);break;}
+        const candidate=s.peerReview?claimAcceptedLesson(s):null;
+        if((await write(s,latest.revision)).meta.changes){
+          saved=true;committedRuling=!s.peerReview&&Boolean(ruling);acceptedLesson=candidate;break;
+        }
       }
       requireThat(saved,'The table is busy. Retry the AI review after its timer expires.');
       // Commit the verdict and score before requesting the optional teaching example.
       if(committedRuling&&!job.preserveLesson)await queueLesson(job.p,ruling,job.id,job.uid);
+      if(acceptedLesson)await dispatchLesson(acceptedLesson);
   };
   const dispatchReview=async job=>{
     if(job.peer&&services.waitUntil)services.waitUntil(runReview(job).catch(()=>console.error('Could not save the AI review')));
@@ -86,10 +104,15 @@ export async function api(request,db,secret,services={}) {
         const current=JSON.parse(row.data);
         const changed=syncTurnClock(current);
         const timerJob=current.peerReview?claimReview(current):null;
-        if(!changed&&!timerJob)break;
+        const acceptedLesson=claimAcceptedLesson(current);
+        if(!changed&&!timerJob&&!acceptedLesson)break;
         const result=await write(current,row.revision);
         row=await read();
-        if(result.meta.changes){if(timerJob){await dispatchReview(timerJob);row=await read();}break;}
+        if(result.meta.changes){
+          if(timerJob)await dispatchReview(timerJob);
+          if(acceptedLesson)await dispatchLesson(acceptedLesson);
+          row=await read();break;
+        }
       }
     }
     if(request.method==='GET'){
@@ -111,7 +134,7 @@ export async function api(request,db,secret,services={}) {
       return json({error:'Room code already in use. Create a table again.'},409);
     }
     if(!row)return json({error:'Room not found. Check the code with the host.'},404);
-    let job=null,committed=false;
+    let job=null,acceptedLesson=null,committed=false;
     const boundActions=['vote','skipReviewer','referee','tableDecision','appealMove','supportAnswer','skipSupporter','challenge','revise','worked','defer'];
     // Short state mutations are retried against the latest revision. Vote identities
     // prevent a retry from ever applying to a different explanation.
@@ -149,30 +172,31 @@ export async function api(request,db,secret,services={}) {
         const accepted=s.options.mode==='strict'?links.length===p.links.length:links.length>0;
         const verdict=accepted?'verified':rejected?'incorrect':'unresolved';
         const summary=accepted?'A majority of reviewers approved the accepted connections.':rejected?'A majority of reviewers disagreed.':'The table had no majority for a decision. No points were awarded.';
-        const lesson=storeLearning(s,p,{verdict,summary,reason:summary,decisionBy:'table'});
-        lesson.teachingError='AI coaching is unavailable for this move.';
+        storeLearning(s,p,{verdict,summary,reason:summary,decisionBy:'table'});
         finishReview(s,accepted?links:[],{allowSupport:false,unresolved:verdict==='unresolved'});
       }else if(a.type==='retryLesson'){
         const lesson=s.learning?.find(l=>l.uid===a.lessonId);requireThat(lesson,'This lesson is unavailable.');
-        if(lesson.builtIn||!lesson.unavailable||lesson.teachingJob?.expires>Date.now())return respond(row);
+        if((lesson.builtIn&&lesson.pointsAwarded===undefined)||lesson.example||lesson.teachingJob?.expires>Date.now())return respond(row);
         requireThat(!(lesson.teachingRetryAt>Date.now()),lesson.teachingError);
         const id=crypto.randomUUID();
         lesson.teachingJob={id,expires:Date.now()+120000};
         delete lesson.teachingError;
         if(!(await write(s,row.revision)).meta.changes)continue;
-        const draft={compactLesson:true,practiceQuestion:lesson.question,id:lesson.cardId??DECK.findIndex(c=>c.name===lesson.card),links:lesson.neighbors.map((name,i)=>({id:lesson.neighborIds?.[i]??DECK.findIndex(c=>c.name===name)})),explanation:lesson.submitted};
+        const draft=lessonDraft(lesson);
         await queueLesson(draft,lesson,id,lesson.uid);
         return respond(await read());
       }else if(a.type==='hint')await giveHint(s,me,secret);
-      else if(s.solo&&!['practice','revealPractice','skipReviewer','skipTurn'].includes(a.type))await soloStep(s,a,secret);
+      else if(s.solo&&!['practice','revealPractice','skipReviewer','skipTurn'].includes(a.type))await soloStep(s,a,secret,undefined,{deferTeaching:true});
       else act(s,me,a);
       job=claimReview(s);
+      acceptedLesson=claimAcceptedLesson(s);
       if((await write(s,row.revision)).meta.changes){committed=true;break;}
       // Never repeat paid/network work on a stale snapshot.
       if(['hint','soloNext','retryLesson'].includes(a.type)||(s.solo&&a.type==='chat'))break;
     }
     if(!committed)return json({error:'The table is busy. Please retry.'},409);
     if(job)await dispatchReview(job);
+    if(acceptedLesson)await dispatchLesson(acceptedLesson);
     return respond(await read());
   }catch(e){
     if(e instanceof SyntaxError)return json({error:'Invalid request.'},400);

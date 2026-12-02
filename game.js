@@ -216,7 +216,10 @@ export function finishReview(s,links,{allowSupport=true,unresolved=false}={}) {
     const total=p.worked&&base>0?Math.ceil(base/2):base;
     (s.discoveries??=[]).push({id:p.id,pos:key(p.x,p.y),links:links.map(l=>l.pos),text:p.supportOffer?.text??p.challenge?.text??p.explanation,by:receiver,total,base});
     const lesson=s.learning?.find(l=>l.uid===p.uid);
-    if(lesson)lesson.pointsAwarded=total;
+    if(lesson){
+      lesson.pointsAwarded=total;
+      lesson.acceptedNeighborIds=links.map(link=>link.id);
+    }
     award(s,receiver,total);
     if (p.support&&!p.challenge) award(s,p.support.by,2);
     s.board[key(p.x,p.y)]=p.id;

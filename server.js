@@ -24,7 +24,7 @@ http.createServer(async(req,res)=>{
     if(url.pathname.startsWith('/api/')) {
       const parts=[];let size=0;
       for await(const part of req) {size+=part.length;if(size>8192){res.writeHead(413).end();return;}parts.push(part);}
-      const result=await api(new Request(url,{method:req.method,headers:req.headers,body:req.method==='POST'?Buffer.concat(parts):undefined}),db,nvidia);
+      const result=await api(new Request(url,{method:req.method,headers:req.headers,body:req.method==='POST'?Buffer.concat(parts):undefined}),db,nvidia,{waitUntil:task=>{void task;}});
       res.writeHead(result.status,Object.fromEntries(result.headers));res.end(Buffer.from(await result.arrayBuffer()));return;
     }
     const path=url.pathname==='/'?'index.html':url.pathname.slice(1);

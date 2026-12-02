@@ -2,7 +2,7 @@ import {moduleTopics,revisionTopics} from './cheatsheet.js';
 import {lessons} from './learn.js';
 import {DECK} from './deck.js';
 import {MODULES,connected,points,available,key} from './rules.js';
-import {drawHero} from './art.js';
+import {tableEtching} from './atlas.js';
 import {formatMatrices} from './math-format.js';
 
 const $=s=>document.querySelector(s);
@@ -17,7 +17,7 @@ const icon=(id,size=18)=>'<svg aria-hidden="true" width="'+size+'" height="'+siz
 const color=['#a7d7c9','#edce85','#c6aed9','#edac9e','#9dc6ac','#96c9e5','#e9afc6','#e6b690'];
 const symbols=['v','≡','↦','A','ℝ','λ','⊥','Aᵀ'];
 const btn=(action,label,cls='secondary',extra='')=>'<button class="'+cls+'" data-action="'+action+'" '+extra+'>'+label+'</button>';
-const dot=i=>'<span class="modicon" style="--c:'+color[i]+'">'+symbols[i]+'</span>';
+const dot=i=>'<span class="modicon" aria-hidden="true" style="--c:'+color[i]+'">'+symbols[i]+'</span>';
 const cardImg=(id,lazy=false)=>'<img draggable="false"'+(lazy?' loading="lazy" width="344" height="344"':'')+' src="./cards/'+id+'.webp" alt="'+esc(DECK[id].name+', '+DECK[id].points+' points, '+DECK[id].code)+'">';
 const args=new URLSearchParams(location.search);
 let code=(args.get('room')||'').toUpperCase().slice(0,6),token='',state=null,revision=0,mode=code?'join':'create',page='play',busy=false,polling=false,lib=-1,search='',lastNotice;
@@ -57,15 +57,79 @@ new ResizeObserver(()=>document.documentElement.style.setProperty('--header-heig
 $('#rules').innerHTML=icon('book')+' Rulebook';$('#rules').onclick=guide;$('#credits').onclick=credits;
 $('#cheatnav').onclick=()=>{page='cheatsheet';render();};
 $('#playnav').onclick=()=>{page='play';render();};$('#decknav').onclick=()=>{page='library';lib=-1;search='';render();};
+const previewCards=['Basis','Matrix','Shear Transformation','Span','Projection Matrix','Determinant','Eigenvector','Vector']
+  .map(title=>DECK.findIndex(card=>card.name===title));
+let previewIndex=0,lobbyDifficulty='beginner';
+const anatomyCard=DECK.findIndex(card=>card.name==='Basis');
+
+function previewContent() {
+  return '<div class="preview-fan">'+[-1,0,1].map(offset=>{
+    const id=previewCards[(previewIndex+offset+previewCards.length)%previewCards.length];
+    return previewCard(id,['preview-left','preview-front','preview-right'][offset+1]);
+  }).join('')+'</div>';
+}
+
+function previewCard(id,position='') {
+  return btn('inspect',cardImg(id),'preview-card '+position,'data-id="'+id+'" aria-label="Inspect '+esc(DECK[id].name)+'"');
+}
+
+function syncPreview() {
+  $('#previewContent').innerHTML=previewContent();
+  $('#previewPosition').textContent=(previewIndex+1)+' / '+previewCards.length;
+}
+
+function cardAnatomy() {
+  const card=DECK[anatomyCard];
+  return `<section id="cardAnatomy" class="panel card-anatomy" aria-labelledby="cardAnatomyTitle">
+    <div class="sectionheading"><span class="sectionicon peach">${icon('cards',23)}</span><h2 id="cardAnatomyTitle" tabindex="-1">Anatomy of a Card</h2></div>
+    <div class="anatomy-layout">
+      <div class="anatomy-card">
+        ${previewCard(anatomyCard)}
+        <span class="anatomy-pin anatomy-pin-concept" aria-hidden="true">1</span>
+        <span class="anatomy-pin anatomy-pin-points" aria-hidden="true">2</span>
+        <span class="anatomy-pin anatomy-pin-edge" aria-hidden="true">3</span>
+      </div>
+      <ol class="anatomy-notes">
+        <li><span class="anatomy-marker" aria-hidden="true">1</span><div><strong>Concept</strong><p>${esc(card.name)} is the idea you explain and connect to a card on the board.</p></div></li>
+        <li><span class="anatomy-marker" aria-hidden="true">2</span><div><strong>Base points</strong><p>The number in the corner shows the card’s value. ${esc(card.name)} starts at ${card.points} points.</p></div></li>
+        <li><span class="anatomy-marker" aria-hidden="true">3</span><div><strong>Edge bonuses</strong><p>Each filled dot adds 1 and each open dot subtracts 1 on the edge facing an adjacent card you connect to.</p></div></li>
+      </ol>
+    </div>
+  </section>`;
+}
+
 function moduleList() {
-  return MODULES.map((name,index)=>btn('openModule',dot(index)+'<span>'+esc(name)+'</span>','module','data-module-index="'+index+'"')).join('');
+  return MODULES.map((title,i)=>btn('openModule',
+    dot(i)+
+    '<span class="deck-label"><strong>'+esc(title)+'</strong></span>',
+    'deck-module','data-module-index="'+i+'"')).join('');
 }
 function home() {
-  app.innerHTML=`<section class="hero"><div class="heroGrid"></div><div class="herocopy"><span class="heroTag">${icon('globe',14)} Solo & multiplayer</span><h1>Linear Algebra<br><em>Card Game</em></h1><p>Build a grid of concepts, explain how they connect, and earn points.</p><div class="heroStats"><span>${icon('players',17)} 1–6 players</span><i></i><span>${icon('cards',17)} 193 cards</span><i></i><span>${icon('grid',16)} 8 modules</span></div></div><canvas id="art" aria-label="Illustrated Vector, Basis and Matrix playing cards" role="img"></canvas></section>
-  <div class="homegrid"><section class="panel lobbyform"><div class="sectionheading"><span class="sectionicon">${icon('players',23)}</span><h2>Game lobby</h2></div><div class="tabs" aria-label="Room action">${btn('soloTab','Solo with AI',mode==='solo'?'selected':'')}${btn('createTab',icon('plus',16)+' Create a room',mode==='create'?'selected':'','aria-pressed="'+(mode==='create')+'"')}${btn('joinTab',icon('join',16)+' Join a room',mode==='join'?'selected':'','aria-pressed="'+(mode==='join')+'"')}</div>
-  <form id="entry"><label>Your name<div class="fieldwrap">${icon('person')}<input id="name" autocomplete="nickname" placeholder="Enter your name" maxlength="24" required value="${esc(name)}"></div></label>${mode==='join'?'<label>Room code<input id="roomCode" autocapitalize="characters" maxlength="6" placeholder="Six-character code" required value="'+esc(code)+'"></label>':''}${mode==='solo'?'<label>Difficulty<select id="difficulty"><option value="beginner">Beginner (easier cards, 5 hints)</option><option value="intermediate">Intermediate (4 modules, 3 hints)</option><option value="advanced">Advanced (all 8 modules, 2 hints)</option></select></label>':''}<button class="primary full">${icon(mode==='create'?'plus':'join',17)} ${mode==='solo'?'Start solo match':mode==='create'?'Create room':'Join room'}</button><p class="hint">${mode==='solo'?'Play against a Groq AI tutor and ask questions as you go.':mode==='create'?'Share a room code to invite your players.':'Get the room code from your host.'}</p></form></section>
-  <section class="panel deckpanel"><div class="sectionheading"><span class="sectionicon peach">${icon('layers',23)}</span><h2 id="deckOverview" tabindex="-1">Explore the deck</h2></div><p class="subtext">Choose a module to see its topics and cards.</p><div class="modulelist">${moduleList()}</div></section></div>`;
-  drawHero($('#art'));
+  app.innerHTML=`<section class="hero preview-hero"><div class="heroGrid"></div><div class="herocopy"><span class="heroTag">${icon('globe',14)} Solo & multiplayer</span><h1>Linear Algebra<br><em>Card Game</em></h1><p>Build a grid of concepts, explain how they connect, and earn points.</p><div class="heroStats"><span>${icon('players',17)} 1–6 players</span><i></i><span>${icon('cards',17)} 193 cards</span><i></i><span>${icon('grid',16)} 8 modules</span></div></div><section class="home-preview" aria-label="Interactive card preview">${tableEtching()}
+    <div id="previewContent"></div><div class="preview-controls">
+      <div class="preview-paging">${btn('previewPrev','‹','preview-control preview-arrow','aria-label="Previous sample card"')}<span id="previewPosition" aria-live="polite"></span>${btn('previewNext','›','preview-control preview-arrow','aria-label="Next sample card"')}</div>
+    </div></section></section>
+  <div class="homegrid">
+    <section class="panel lobbyform" aria-labelledby="lobbyTitle">
+      <div class="sectionheading"><span class="sectionicon">${icon('players',23)}</span><h2 id="lobbyTitle">Game lobby</h2></div>
+      <div class="tabs" role="group" aria-label="Room action">${[['solo','Solo with AI'],['create','Create a room','plus'],['join','Join a room','join']].map(([value,label,symbol])=>btn(value+'Tab',(symbol?icon(symbol,16)+' ':'')+label,mode===value?'selected':'','aria-pressed="'+(mode===value)+'"')).join('')}</div>
+      <form id="entry">
+        <label>Your name<span class="fieldwrap lobby-name-field">${icon('person')}<input id="name" autocomplete="nickname" placeholder="Enter your name" maxlength="24" required value="${esc(name)}"></span></label>
+        ${mode==='join'?'<label>Room code<input id="roomCode" autocapitalize="characters" maxlength="6" placeholder="Six-character code" required value="'+esc(code)+'"></label>':''}
+        ${mode==='solo'?'<label>Difficulty<select id="difficulty"><option value="beginner">Beginner (easier cards, 5 hints)</option><option value="intermediate">Intermediate (4 modules, 3 hints)</option><option value="advanced">Advanced (all 8 modules, 2 hints)</option></select></label>':''}
+        <button class="primary full">${icon(mode==='create'?'plus':'join',17)} ${mode==='solo'?'Start solo match':mode==='create'?'Create room':'Join room'}</button>
+        <p class="hint">${mode==='solo'?'Play against an AI tutor and ask questions as you go.':mode==='create'?'Share a room code to invite your players.':'Get the room code from your host.'}</p>
+      </form>
+    </section>
+    ${cardAnatomy()}
+  </div>
+  <section class="deck-overview" aria-labelledby="deckOverview"><div class="deck-heading"><h2 id="deckOverview" tabindex="-1"><span class="sectionicon peach">${icon('layers',23)}</span>Explore the deck</h2><span>${MODULES.length} modules</span></div><div class="deck-modules">${moduleList()}</div></section>`;
+  syncPreview();
+  const difficultyInput=$('#difficulty');
+  if(difficultyInput){
+    difficultyInput.value=lobbyDifficulty;
+    difficultyInput.onchange=()=>{lobbyDifficulty=difficultyInput.value;};
+  }
   $('#entry').onsubmit=e=>{e.preventDefault();enter();};
 }
 function cheatSheet() {
@@ -346,35 +410,30 @@ function practicePanel(lesson) {
   const answer=practiceDrafts[lesson.uid]??lesson.attempt?.text??'';
   return '<details data-panel="practice-'+esc(lesson.uid)+'"><summary>Optional practice question</summary><p>'+math(lesson.question)+'</p><label>Your private answer<textarea id="practiceAnswer" '+attrs+' maxlength="1200">'+esc(answer)+'</textarea></label><div class="actions">'+btn('practice','Submit &amp; compare','primary',attrs)+btn('revealPractice','Show worked solution','secondary',attrs)+'</div>'+(lesson.solution?'<blockquote>'+math(lesson.solution)+'</blockquote>':'')+'</details>';
 }
-function lessonFallback(lesson) {
-  const modules=[...new Set([lesson.cardId,...(lesson.neighborIds??[])].map(id=>DECK[id]?.module).filter(m=>m!==undefined))];
-  const loading=lesson.teachingJob?.expires>Date.now();
-  const examples=modules.map(m=>'<details><summary>'+esc(MODULES[m])+' revision example</summary><h3>Theory</h3><p>'+math(lessons[m][0])+'</p><h3>Worked example</h3><div class="lesson-example">'+math(lessons[m][2])+'</div></details>').join('');
-  return '<p>'+esc(loading?'Preparing the theory and worked example…':lesson.teachingError||'The AI worked example is unavailable.')+'</p>'+examples+(loading?'':btn('retryLesson','Retry learning example','secondary','data-lesson="'+esc(lesson.uid)+'"'));
-}
-function builtInLesson(lesson){
-  const cards=[lesson.cardId,...(lesson.neighborIds??[])].map(id=>DECK[id]).filter(Boolean);
-  const modules=[...new Set(cards.map(c=>c.module))];
-  const topics=modules.map(m=>revisionTopics.filter(t=>t.module===m).find(t=>cards.some(c=>t.title.toLowerCase().includes(c.name.toLowerCase())))??revisionTopics.find(t=>t.module===m)).filter(Boolean);
-  return '<div class="connection-lesson-content"><div><h3>Theory</h3>'+cards.map(c=>c.statement&&c.statement!==c.name?'<p>'+math(c.statement)+'</p>':'').join('')+topics.map(t=>'<p><strong>'+esc(t.title)+'</strong> · '+math(t.idea+' '+t.connection)+'</p>').join('')+'</div>'+
-    (topics[0]?'<div><h3>Worked example</h3><div class="lesson-example">'+math(topics[0].example)+'</div></div>':'')+'</div>';
-}
 function learningPanel() {
-  const records=state.learning??[];
-  const pending=state.pending,live=pending&&!records.some(l=>l.uid===pending.uid)?{uid:pending.uid,cardId:pending.id,neighborIds:pending.links.map(l=>l.id),card:DECK[pending.id].name,neighbors:pending.links.map(l=>DECK[l.id].name),builtIn:true}:null;
-  if(!records.length&&!live){
-    const cardId=Object.values(state.board)[0];
-    return '<section class="panel lesson-panel connection-lesson"><h2>Learn from this connection</h2><p class="subtext">Review the starting card while you look for a connection.</p>'+builtInLesson({cardId})+'</section>';
-  }
-  const list=live?[...records,live]:records,lesson=list.find(l=>l.uid===selectedLessonId)||list.at(-1);
-  const options=list.map((record,index)=>({record,index})).reverse().map(({record,index})=>
-    '<option value="'+esc(record.uid)+'" '+(record.uid===lesson.uid?'selected':'')+'>'+esc(record.card)+' with '+record.neighbors.map(esc).join(', ')+(record.round?' (Round '+record.round+')':' (Lesson '+(index+1)+')')+'</option>'
-  ).join('');
-  return '<section class="panel lesson-panel connection-lesson"><h2>Learn from this connection</h2>'+
-    (list.length>1?'<label>Choose a connection<select id="lessonSelect">'+options+'</select></label>':'')+
-    '<p class="lesson-concepts"><strong>'+math(lesson.card)+'</strong> with '+lesson.neighbors.map(math).join(', ')+'</p>'+
-    (lesson.builtIn?builtInLesson(lesson):lesson.unavailable?lessonFallback(lesson):
-      '<div class="connection-lesson-content"><div><h3>Theory</h3><p>'+math(lesson.explanation)+'</p></div><div><h3>Worked example</h3><div class="lesson-example">'+math(lesson.example)+'</div></div></div>'+practicePanel(lesson))+'</section>';
+  const title='<section class="panel lesson-panel connection-lesson"><h2>Learn from this connection</h2>';
+  const accepted=(state.learning??[]).filter(lesson=>lesson.pointsAwarded!==undefined);
+  if(!accepted.length)return title+'<p class="subtext">No accepted connections yet. Your first accepted move will appear here.</p></section>';
+
+  const neighbors=lesson=>lesson.acceptedNeighborIds?.map(id=>DECK[id].name)??lesson.neighbors;
+  const lesson=accepted.find(l=>l.uid===selectedLessonId)||accepted.at(-1);
+  const options=accepted.slice().reverse().map(record=>'<option value="'+esc(record.uid)+'" '+(record.uid===lesson.uid?'selected':'')+'>'+
+    esc(record.card)+' with '+neighbors(record).map(esc).join(', ')+(record.round?' (Round '+record.round+')':'')+'</option>').join('');
+  const cards=neighbors(lesson);
+  const identitySquare=cards.length===1&&[lesson.card,cards[0]].includes('Identity Matrix')&&[lesson.card,cards[0]].includes('Square Matrix');
+  const explanation=lesson.explanation||(identitySquare?'An identity matrix has the same number of rows and columns, so it is square. A square matrix need not be the identity.':lesson.submitted);
+  const example=lesson.example||(identitySquare?'[[1,0],[0,1]] is the 2 × 2 identity. It has two rows and two columns. [[2,0],[0,1]] is also square, but it is not the identity.':'');
+  const loading=lesson.teachingJob?.expires>Date.now();
+  const review=lesson.decisionBy==='table'?'Accepted by the table':lesson.decisionBy==='none'?'Accepted':'Accepted after review';
+  return title+
+    (accepted.length>1?'<label>Choose a connection<select id="lessonSelect">'+options+'</select></label>':'')+
+    '<p class="hint">'+review+'</p><p class="lesson-concepts"><strong>'+math(lesson.card)+'</strong> with '+cards.map(math).join(', ')+'</p>'+
+    '<div class="connection-lesson-content"><div><h3>Why it works</h3>'+
+    (!lesson.explanation&&!identitySquare?'<p class="hint">Accepted explanation</p>':'')+'<p>'+math(explanation)+'</p></div>'+
+    '<div><h3>Worked example</h3>'+(example?'<div class="lesson-example">'+math(example)+'</div>':
+      '<p class="hint" role="status">'+(loading?'Preparing an example for these cards…':esc(lesson.teachingError||'A worked example is not available yet.'))+'</p>'+
+      (loading?'':btn('retryLesson','Get worked example','secondary','data-lesson="'+esc(lesson.uid)+'"')))+
+    '</div></div>'+(lesson.example?practicePanel(lesson):'')+'</section>';
 }
 function updateTurnClock(){
   const openingClock=$('#openingClock');
@@ -554,17 +613,19 @@ document.addEventListener('click',async e=>{
     case 'confirmSkip':
       if(skipRequest&&await move(skipRequest,'skipError')){skipRequest=null;render();}
       return;
-    case 'soloTab':mode='solo';render();return;
+    case 'soloTab':case 'createTab':case 'joinTab':
+      mode=action.slice(0,-3);render();app.querySelector('[data-action="'+action+'"]')?.focus();return;
     case 'soloSkip':await move({type:'soloSkip'});return;
     case 'hint':notify('Preparing your hint…');await move({type:'hint'});return;
     case 'soloNext':await move({type:'soloNext'});return;
-    case 'createTab':mode='create';render();return;
-    case 'joinTab':mode='join';render();return;
     case 'openModule':
       lib=Number(b.dataset.moduleIndex);search='';page='library';render();$('#libraryTitle')?.focus();return;
     case 'deckOverview':
       page='play';render();$('#deckOverview')?.focus();return;
     case 'inspect':inspect(id);return;
+    case 'previewPrev':case 'previewNext':
+      previewIndex=(previewIndex+(action==='previewPrev'?-1:1)+previewCards.length)%previewCards.length;
+      syncPreview();return;
     case 'invite':await invite();return;
     case 'copyInvite':await copyInvite();return;
     case 'openerVote':await move({type:action,ids:[...openingDraft].filter(id=>state.opening.cards.includes(id))});return;

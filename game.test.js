@@ -561,8 +561,11 @@ test('a hint has a free revision fallback when the provider is unavailable',asyn
 async function peerTable(n=6,{mode='strict',support=false,assess,waitUntil}={}){
  const sqlite=new DatabaseSync(':memory:');sqlite.exec(readFileSync(new URL('./drizzle/0000_game_rooms.sql',import.meta.url),'utf8'));
  const db={prepare:s=>({bind:(...args)=>({first:()=>sqlite.prepare(s).get(...args),run:()=>({meta:sqlite.prepare(s).run(...args)})})})};
- const assessCalls=[];
- const services={waitUntil,assess:async p=>{assessCalls.push(p);if(!assess)throw Error('Unexpected grading request');return assess(p);},teach:async()=>assert.fail('Multiplayer revision material should use no AI')};
+ const assessCalls=[], teachingCalls=[];
+ const services={waitUntil,assess:async p=>{assessCalls.push(p);if(!assess)throw Error('Unexpected grading request');return assess(p);},teach:async p=>{
+   teachingCalls.push(p);
+   return {explanation:'Connection explanation',example:'A worked example',question:'A practice question',solution:'A worked solution'};
+ }};
  const send=async(i,a)=>{
    const response=await api(new Request('http://table/api/ABCDEF',{method:a?'POST':'GET',headers:{Authorization:'Bearer '+String(i+1).repeat(48)},body:a?JSON.stringify(a):undefined}),db,'test',services);
    return {status:response.status,...await response.json()};
@@ -580,7 +583,7 @@ async function peerTable(n=6,{mode='strict',support=false,assess,waitUntil}={}){
  d=await send(0,{type:'play',id:card,x:1,y:0,links:['0,0'],text:explanation,revision:d.revision});
  assert.equal(d.status,200,d.error);
  const submissionId=d.state.pending.uid,revision=d.revision;
- return {send,closeClock,assessCalls,card,explanation,submissionId,revision,
+ return {send,closeClock,assessCalls,teachingCalls,card,explanation,submissionId,revision,
    vote:(i,choice,text)=>send(i,{type:'vote',choice,text,submissionId,revision}),
    appeal:(i,text)=>send(i,{type:'appealMove',text,submissionId,revision})};
 }
@@ -611,11 +614,15 @@ test('six seats apply the decided-vote formula, conceal early votes, and reuse a
  assert.equal((await t.appeal(1,reason)).status,409);
 });
 
-test('every connection mode accepts routine votes without AI and keeps built-in learning',async()=>{
+test('routine votes accept the move without AI grading and teach only the accepted links',async()=>{
  for(const mode of ['strict','adjacent','flexible']){
    const t=await peerTable(2,{mode});const d=await t.vote(1,'agree');
    assert.equal(d.status,200,d.error);assert.equal(d.state.board['1,0'],t.card);assert.equal(d.state.learning[0].decisionBy,'table');
    assert.equal(d.state.learning[0].builtIn,true);assert.equal(t.assessCalls.length,0);
+   assert.equal(d.state.learning[0].example,'A worked example');
+   assert.equal(t.teachingCalls.length,1);
+   assert.equal(t.teachingCalls[0].id,t.card);
+   assert.deepEqual(t.teachingCalls[0].links.map(l=>l.id),[d.state.board['0,0']]);
    assert.equal((await t.send(1)).state.learning[0].uid,d.state.learning[0].uid);
  }
 });

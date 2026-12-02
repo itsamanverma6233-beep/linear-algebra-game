@@ -3,8 +3,9 @@ import {requireThat} from './game.js';
 
 export function reviewEvidence(p){
   return {
+    playedCardName:DECK[p.id].name,
     playedCard:DECK[p.id].statement??DECK[p.id].name,
-    requiredConnections:p.links.map((link,index)=>({index,concept:DECK[link.id].statement??DECK[link.id].name})),
+    requiredConnections:p.links.map((link,index)=>({index,name:DECK[link.id].name,concept:DECK[link.id].statement??DECK[link.id].name})),
     submittedExplanation:p.supportOffer?.text??p.challenge?.text??p.explanation,
     supportingExplanation:p.challenge||p.supportOffer?'':p.support?.text??'',
     objections:p.objections??[],
@@ -51,6 +52,7 @@ export function validateReview(result,evidence){
 export async function assessExplanation(p,secret,ask=tutorJson){
   const evidence=reviewEvidence(p);
   const instruction=`Evaluate ONLY the submitted explanation (plus explicit supporting explanation) as written.
+The game has already checked ownership, placement and grid connectivity. Evaluate the mathematics for exactly the listed grid cards. Explain why each claimed link holds or identify the specific defect.
 Use each card’s statement as a given premise, including its dimensions, equations and assumptions.
 For each required grid card, first locate the specific relationship in the player's words. Then check whether that relationship is mathematically valid and relevant to the played card and that grid card. There is no answer key for a pair. Do not generate an expected answer or grade similarity to one. A correct link may be a definition, a shared property, an implication, an example, a contrast, or a counterexample.
 Accept any correct, specific relationship the player states between the cards. A single sentence is enough when it states a direct consequence of a card’s premises, identifies an instance of the other card’s concept, or otherwise makes a valid link. Infer routine steps directly implied by the card and the player’s words. Require extra reasoning only when needed to establish the actual link being claimed.
@@ -64,7 +66,7 @@ Return JSON with reason, connections [{index,status:"supported"|"false"|"missing
     let invalid;
     for(let attempt=0;attempt<2;attempt++){
       const payload=attempt?[...messages,{role:'system',content:'The previous response failed structural validation: '+invalid+'. Return a complete JSON object with reason, connections and objections. There are exactly '+evidence.requiredConnections.length+' connection indices and '+evidence.objections.length+' objection indices. Include each index exactly once. Re-evaluate the original evidence; do not change mathematical judgments merely to pass validation.'}]:messages;
-      const result=await ask(payload,secret,fetch,{max_tokens:Math.min(9000,3200+200*evidence.requiredConnections.length+120*evidence.objections.length)});
+      const result=await ask(payload,secret,fetch,{max_tokens:Math.min(6000,750+240*evidence.requiredConnections.length+120*evidence.objections.length)});
       try{return validateReview(result,evidence);}catch(error){if(error.name!=='RuleError'||attempt)throw error;invalid=error.message;}
     }
   };
