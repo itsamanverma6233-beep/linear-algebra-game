@@ -80,19 +80,23 @@ function syncPreview() {
 
 function cardAnatomy() {
   const card=DECK[anatomyCard];
+  const [moduleCode,identifier]=card.code.split('-');
+  const parts=[
+    ['concept','Concept, theorem, or example',esc(card.name)+' is the subject you connect to another card on the board.'],
+    ['points','Point value',esc(card.name)+' is worth '+card.points+' base points before any edge adjustments.'],
+    ['edge','Pips','On the edge of your played card that touches a connected neighbor, a filled circle adds 1 point and an empty circle subtracts 1.'],
+    ['module','Module number','<code>'+esc(moduleCode)+'</code> identifies '+esc(MODULES[card.module])+', one of eight themed groups. The card color also shows its module.'],
+    ['identifier','Card identifier','<code>'+esc(identifier)+'</code> identifies this card. Use the full code <code>#'+esc(card.code)+'</code> to find it in the Card Library.']
+  ];
   return `<section id="cardAnatomy" class="panel card-anatomy" aria-labelledby="cardAnatomyTitle">
     <div class="sectionheading"><span class="sectionicon peach">${icon('cards',23)}</span><h2 id="cardAnatomyTitle" tabindex="-1">Anatomy of a Card</h2></div>
     <div class="anatomy-layout">
       <div class="anatomy-card">
         ${previewCard(anatomyCard)}
-        <span class="anatomy-pin anatomy-pin-concept" aria-hidden="true">1</span>
-        <span class="anatomy-pin anatomy-pin-points" aria-hidden="true">2</span>
-        <span class="anatomy-pin anatomy-pin-edge" aria-hidden="true">3</span>
+        ${parts.map(([part],i)=>`<span class="anatomy-pin anatomy-pin-${part}" aria-hidden="true">${i+1}</span>`).join('')}
       </div>
       <ol class="anatomy-notes">
-        <li><span class="anatomy-marker" aria-hidden="true">1</span><div><strong>Concept</strong><p>${esc(card.name)} is the idea you explain and connect to a card on the board.</p></div></li>
-        <li><span class="anatomy-marker" aria-hidden="true">2</span><div><strong>Base points</strong><p>The number in the corner shows the card’s value. ${esc(card.name)} starts at ${card.points} points.</p></div></li>
-        <li><span class="anatomy-marker" aria-hidden="true">3</span><div><strong>Edge bonuses</strong><p>Each filled dot adds 1 and each open dot subtracts 1 on the edge facing an adjacent card you connect to.</p></div></li>
+        ${parts.map(([,label,description],i)=>`<li><span class="anatomy-marker" aria-hidden="true">${i+1}</span><div><strong>${label}</strong><p>${description}</p></div></li>`).join('')}
       </ol>
     </div>
   </section>`;
@@ -159,7 +163,8 @@ function library() {
   showCards();
 }
 function showCards() {
-  const filtered=DECK.map((c,id)=>({c,id})).filter(({c})=>(lib<0||c.module===lib)&&(c.name+' '+c.code).toLowerCase().includes(search.toLowerCase()));
+  const query=search.trim().replace(/^#/,'').toLowerCase();
+  const filtered=DECK.map((c,id)=>({c,id})).filter(({c})=>(lib<0||c.module===lib)&&(c.name+' '+c.code).toLowerCase().includes(query));
   $('#results').innerHTML='<p class="hint">'+filtered.length+' cards</p><div class="collection">'+filtered.map(({id})=>btn('inspect',cardImg(id,true),'printcard','data-id="'+id+'"')).join('')+'</div>';
 }
 function inspect(id) {

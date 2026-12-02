@@ -110,6 +110,8 @@
 .anatomy-pin-concept { top: 16%; left: 41%; }
 .anatomy-pin-points { top: 86%; left: 68%; }
 .anatomy-pin-edge { top: 8%; left: 64%; }
+.anatomy-pin-module { top: 73%; left: 16%; }
+.anatomy-pin-identifier { top: 73%; left: 38%; }
 .anatomy-notes { list-style: none; padding: 0; margin: 0; }
 .anatomy-notes li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; padding-block: 8px; }
 .anatomy-notes li + li { border-top: 1px solid var(--border); }
