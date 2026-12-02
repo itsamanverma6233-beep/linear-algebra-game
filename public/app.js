@@ -28,7 +28,7 @@ let cheatQuery='',cheatModule=-1;
 let name='',selected=null,cell=null,exchanging=false,explanation='',chosenLinks=null,reviewLinks=null,chat='',opts=null,reviewDraft='',responseType='',lastUpdate='',boardPosition=null;
 function getSaved(k) {try{return localStorage.getItem('vt:'+k)||'';}catch{return '';}}
 function save(k,v) {try{localStorage.setItem('vt:'+k,v);}catch{}}
-name=getSaved('name')||'Aman';
+name=getSaved('name');
 const rng=n=>Array.from(crypto.getRandomValues(new Uint8Array(n)));
 const makeToken=()=>rng(24).map(n=>n.toString(16).padStart(2,'0')).join('');
 function notify(text) {$('#notice').textContent=text;$('#notice').classList.add('visible');clearTimeout(lastNotice);lastNotice=setTimeout(()=>$('#notice').classList.remove('visible'),4700);}
@@ -552,7 +552,7 @@ async function enter() {
     if(!/^[A-Z2-9]{6}$/.test(code))throw new Error('Enter a six-character room code.');
     token=getSaved('room-'+code)||makeToken();save('room-'+code,token);
     const data=await request({type:mode==='join'?'join':'create',name,solo:mode==='solo',difficulty:$('#difficulty')?.value});
-    save('name',name);history.pushState({},'','?room='+code);apply(data);
+    history.pushState({},'','?room='+code);apply(data);
   }catch(e){notify(e.message);}finally{busy=false;}
 }
 async function move(action,errorTarget) {
