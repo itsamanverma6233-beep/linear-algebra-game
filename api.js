@@ -56,7 +56,7 @@ export async function api(request,db,secret,services={}) {
     if(s.peerReview&&(!p.aiDeadline||p.aiDeadline<=now))return null;
     p.uid??=crypto.randomUUID();p.stage='checking';p.reviewJob={id:crypto.randomUUID(),expires:s.peerReview?p.aiDeadline:now+360000};
     s.log.push('AI review started · checking the submitted explanation and objections.');
-    return {uid:p.uid,id:p.reviewJob.id,peer:s.peerReview,p:{...structuredClone(p),compactLesson:true,resolveSolo:s.solo,...(s.peerReview?{voteTotals:peerReviewTotals(p)}:{})}};
+    return {uid:p.uid,id:p.reviewJob.id,peer:s.peerReview,p:{...structuredClone(p),compactLesson:true,...(s.peerReview?{voteTotals:peerReviewTotals(p)}:{})}};
   };
   const runReview=async job=>{
       let ruling,error,retryAt;

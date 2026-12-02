@@ -118,7 +118,7 @@ export function storeLearning(s,p,ruling,teaching){
   return lesson;
 }
 
-const PEER_REVIEW_MS=45000, PEER_APPEAL_MS=20000, PEER_AI_MS=20000;
+const PEER_REVIEW_MS=45000, PEER_APPEAL_MS=20000, PEER_AI_MS=30000;
 function reviewPresenter(s){return s.pending.supportOffer?.text?s.pending.supportOffer.by:s.pending.challenge?.by??s.turn;}
 function reviewSeats(s){const presenter=reviewPresenter(s);return s.players.flatMap((_,i)=>i===presenter?[]:[i]);}
 export function peerReviewTotals(p){
@@ -153,7 +153,7 @@ export function settlePeerAI(s,ruling){
   }else if(p.tableRuling){
     finishPeerReview(s,{...p.tableRuling,appealStatus:'Appeal could not be decided by AI. The table result stands.'});
   }else{
-    const summary=ruling?.summary||'AI review could not finish. No points were awarded.';
+    const summary=ruling?.summary||'AI review was unavailable. The card was returned without points.';
     finishPeerReview(s,{verdict:'unresolved',decisionBy:'none',summary,reason:summary});
   }
 }

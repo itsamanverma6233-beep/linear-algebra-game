@@ -175,7 +175,7 @@ test('referee requires complete evidence and evaluates objections before approva
  for(const status of ['false','missing'])assert.equal(validateReview({...response,connections:[{...response.connections[0],status},response.connections[1]]},evidence).verdict,'incorrect');
  assert.throws(()=>validateReview({...response,connections:[response.connections[0],response.connections[0]]},evidence),/incomplete/);
 });
-test('referee audits approvals, preserves literal evidence, and leaves conflicts unresolved',async()=>{
+test('referee audits approvals and gives a decisive verdict when checks conflict',async()=>{
  const pending={id:0,links:[{id:1}],explanation:'A column vector is a matrix with one column.',objections:['I disagree.']};
  const response={reason:'Evidence checked.',connections:[{index:0,status:'supported',quote:pending.explanation,reason:'The explanation supplies the connection.'}],objections:[{index:0,status:'invalid',reason:'No mathematical defect was identified.'}]};
  let calls=0;
@@ -183,9 +183,15 @@ test('referee audits approvals, preserves literal evidence, and leaves conflicts
  assert.equal((await assessExplanation(pending,'test',ask)).verdict,'verified');assert.equal(calls,2);
  calls=0;
  const conflict=await assessExplanation(pending,'test',async()=>{calls++;return calls===1?response:{...response,connections:[{...response.connections[0],status:'uncertain'}]};});
- assert.equal(conflict.verdict,'unresolved');assert.equal(calls,2);
+ assert.equal(conflict.verdict,'incorrect');assert.match(conflict.summary,/System of Linear Equations is not established/);assert.equal(calls,3);
  calls=0;
  assert.equal((await assessExplanation(pending,'test',async()=>{calls++;return {...response,connections:[{...response.connections[0],status:'false'}]};})).verdict,'incorrect');assert.equal(calls,1);
+ const inventedQuote=await assessExplanation(pending,'test',async()=>({...response,connections:[{...response.connections[0],quote:'Invented wording'}]}));
+ assert.equal(inventedQuote.verdict,'incorrect');
+ assert.match(inventedQuote.summary,/claimed link to System of Linear Equations/);
+ const unsupportedObjection=await assessExplanation(pending,'test',async()=>({...response,objections:[{...response.objections[0],status:'uncertain'}]}));
+ assert.equal(unsupportedObjection.verdict,'verified');
+ assert.equal(unsupportedObjection.objections[0].status,'invalid');
 });
 
 test('player reviews and comments are visible immediately to every seat',()=>{
@@ -473,7 +479,7 @@ test('an unresolved solo explanation is automatically rechecked and settled eith
    await soloStep(s,{type:'soloNext'},'test',async messages=>{
      const evidence=JSON.parse(messages[1].content);
      if(messages[0].content.startsWith('You teach'))throw Error('Teaching unavailable in this test');
-     if(messages[0].content.includes('final solo recheck'))checks++;
+     if(messages[0].content.includes('final independent review'))checks++;
      const supported=checks&&confirmed;
      return {reason:'Check whether the relationship follows.',connections:evidence.requiredConnections.map(({index})=>({
        index,status:supported?'supported':'uncertain',quote:supported?evidence.submittedExplanation:'',
@@ -496,7 +502,7 @@ test('solo recheck resolves a disagreement between the two approval checks',asyn
  const result=await assessExplanation(p,'test',async messages=>{
    assert.equal(JSON.parse(messages[1].content).submittedExplanation,p.explanation);
    checks++;
-   if(checks===3)assert.match(messages[0].content,/final solo recheck/);
+   if(checks===3)assert.match(messages[0].content,/final independent review/);
    const supported=checks!==2;
    return {reason:'The explanation identifies a matrix row.',connections:[{index:0,status:supported?'supported':'uncertain',quote:p.explanation,reason:'A row is horizontal.'}],objections:[]};
  });

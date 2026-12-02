@@ -47,7 +47,7 @@ export async function soloStep(s,a,secret,ask=tutorJson,{deferTeaching=false}={}
     const p=s.pending;
     try{
       const previous=s.learning?.find(lesson=>lesson.uid===p.uid);
-      const ruling=await assessExplanation({...p,resolveSolo:true,recheckSolo:previous?.verdict==='unresolved'},secret,ask);
+      const ruling=await assessExplanation({...p,recheckSolo:previous?.verdict==='unresolved'},secret,ask);
       let teaching;if(!deferTeaching&&ruling.verdict==='verified'&&!previous?.example)try{teaching=await teachConnection({...p,compactLesson:true},ruling,secret,ask);}catch{}
       storeLearning(s,p,ruling,teaching);
       const answer={correct:ruling.verdict==='verified',text:ruling.reason};

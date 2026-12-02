@@ -392,7 +392,7 @@ function timeline() {
       const text=entry.kind==='exchange'?'exchanged '+entry.count+' card'+(entry.count===1?'':'s')+' and passed':entry.kind==='timeout'?'ran out of time and passed':entry.kind==='skipped'?'had their turn skipped':'passed their turn';
       return '<article class="move-entry turn-event"><strong>'+esc(name)+'</strong> '+text+'<p class="hint">Round '+entry.round+(entry.kind==='exchange'?' (replacement drawn)':entry.kind==='timeout'?' (cards and score kept)':' (cards kept)')+'</p></article>';
     }
-    const [label,tone]=entry.verdict?(entry.decisionBy&&entry.verdict==='unresolved'?['Unresolved','pending']:reviewResult(entry.verdict)):['Submitted','submitted'];
+    const [label,tone]=entry.verdict?(entry.decisionBy&&entry.verdict==='unresolved'?[entry.decisionBy==='none'?'AI review unavailable':'Unresolved','pending']:reviewResult(entry.verdict)):['Submitted','submitted'];
     const name=state.players[entry.by]?.name||'Player',reason=briefReview(entry);
     const source=entry.placedBy===undefined?'':' explained a card placed by '+esc(state.players[entry.placedBy].name);
     const awarded=entry.pointsAwarded===undefined?'':'<p class="timeline-reason">'+esc(name)+' earned '+entry.pointsAwarded+' points.</p>';
