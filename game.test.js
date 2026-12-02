@@ -100,7 +100,7 @@ test('independent device sessions, reconnect, stale actions and spectator access
   assert.ok(other.hand.every(id=>!data.state.hand.includes(id)));assert.deepEqual((await(await send(2)).json()).state.hand,other.hand);
   assert.equal((await send(2,{type:'pass',revision:data.revision,ids:[]})).status,400);
 });
-test('public split vote, clarification, Groq referee and deferred scoring',async()=>{
+test('public split vote, clarification, NVIDIA NIM referee and deferred scoring',async()=>{
  const s=room(3,{fair:true,coop:true});play(s);
  const links=s.pending.links.map(l=>l.pos);
  act(s,1,{type:'vote',choice:'agree',links});
@@ -115,7 +115,9 @@ test('public split vote, clarification, Groq referee and deferred scoring',async
  await assert.rejects(judge(s,0,''),/awaiting activation/);
  await assert.rejects(judge(s,0,'test',async()=>new Response(null,{status:429})),/usage limit/);
  s.pending.ruling=await judge(s,0,'test',async(url,init)=>{
-   assert.equal(new URL(url).hostname,'api.groq.com');assert.ok(!init.body.includes('Player 1'));
+   assert.equal(url,'https://integrate.api.nvidia.com/v1/chat/completions');
+   assert.equal(JSON.parse(init.body).model,'nvidia/nemotron-3.5-lightning-30b-a3b');
+   assert.ok(!init.body.includes('Player 1'));
    return Response.json({choices:[{message:{content:JSON.stringify({reason:'Check the hypothesis using the definition.',connections:s.pending.links.map((l,index)=>({index,status:'uncertain',reason:'Check the hypothesis.'})),objections:s.pending.objections.map((o,index)=>({index,status:'uncertain',reason:'Check dimensions.'}))})}}]});
  });
  act(s,0,{type:'defer'});const appeal=s.appeals[0];

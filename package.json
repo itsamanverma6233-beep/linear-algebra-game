@@ -1,1 +1,1 @@
-{"name":"linear-algebra-card-table","private":true,"type":"module","scripts":{"start":"node server.js","test":"node --test game.test.js","build":"node build.js"}}
+{"name":"linear-algebra-card-table","private":true,"type":"module","scripts":{"start":"node server.js","test":"node --test game.test.js","build":"node build.js","build:vercel":"node -e \"import('node:fs/promises').then(async fs=>{await fs.rm('dist/client',{recursive:true,force:true});await fs.cp('public','dist/client',{recursive:true})})\""}}

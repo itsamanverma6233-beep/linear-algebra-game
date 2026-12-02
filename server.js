@@ -13,6 +13,7 @@ sqlite.exec((await readFile(new URL('./drizzle/0000_game_rooms.sql',import.meta.
 const db={prepare(sql){const stmt=sqlite.prepare(sql);return {bind(...args){return {first:()=>stmt.get(...args),run:()=>({meta:stmt.run(...args)})};}};}};
 const mime={pdf:'application/pdf',html:'text/html; charset=utf-8',js:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8',webp:'image/webp',png:'image/png',svg:'image/svg+xml'};
 const port=Number(process.env.PORT||4173);
+const nvidia={key:process.env.NVIDIA_API_KEY,endpoint:process.env.NVIDIA_NIM_ENDPOINT,model:process.env.NVIDIA_NIM_MODEL};
 http.createServer(async(req,res)=>{
   try {
     const url=new URL(req.url,'http://localhost');
@@ -23,7 +24,7 @@ http.createServer(async(req,res)=>{
     if(url.pathname.startsWith('/api/')) {
       const parts=[];let size=0;
       for await(const part of req) {size+=part.length;if(size>8192){res.writeHead(413).end();return;}parts.push(part);}
-      const result=await api(new Request(url,{method:req.method,headers:req.headers,body:req.method==='POST'?Buffer.concat(parts):undefined}),db,process.env.GROQ_API_KEY);
+      const result=await api(new Request(url,{method:req.method,headers:req.headers,body:req.method==='POST'?Buffer.concat(parts):undefined}),db,nvidia);
       res.writeHead(result.status,Object.fromEntries(result.headers));res.end(Buffer.from(await result.arrayBuffer()));return;
     }
     const path=url.pathname==='/'?'index.html':url.pathname.slice(1);
