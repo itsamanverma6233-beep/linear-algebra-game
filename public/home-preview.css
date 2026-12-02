@@ -82,16 +82,11 @@
   row-gap: 14px;
   scroll-margin-top: calc(var(--header-height, 70px) + 14px);
 }
-.anatomy-layout {
-  display: grid;
-  grid-template-columns: minmax(92px, .85fr) minmax(0, 1.15fr);
-  align-items: center;
-  gap: clamp(13px, 2vw, 24px);
-}
 .anatomy-card {
   position: relative;
   width: 100%;
-  max-width: 140px;
+  max-width: 134px;
+  align-self: center;
   margin-inline: auto;
 }
 .anatomy-card .preview-card { display: block; width: 100%; box-shadow: 0 4px 12px #29223d25; }
@@ -116,18 +111,22 @@
 .anatomy-pin-edge { top: 8%; left: 64%; }
 .anatomy-pin-module { top: 73%; left: 16%; }
 .anatomy-pin-identifier { top: 73%; left: 38%; }
-.anatomy-notes { list-style: none; display: grid; gap: 12px; padding: 0; margin: 0; }
-.anatomy-notes li { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 9px; }
-.anatomy-marker { color: #48317e; background: #f0e9fa; }
-.anatomy-notes strong { color: var(--ink); display: block; }
-.anatomy-notes p { margin: 0; color: var(--muted); font-size: .84rem; line-height: 1.35; }
-.anatomy-code-notes {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px 12px;
+.anatomy-notes {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+  margin: 0;
+  padding: 12px 0 0;
   border-top: 1px solid var(--border);
-  padding-top: 12px;
 }
-.anatomy-code-notes code { white-space: nowrap; }
+.anatomy-notes li { min-width: 0; text-align: center; }
+.anatomy-marker { margin: 0 auto 6px; color: #48317e; background: #f0e9fa; }
+.anatomy-notes strong { color: var(--ink); display: block; margin-bottom: 2px; }
+.anatomy-notes p { margin: 0; color: var(--muted); font-size: .78rem; line-height: 1.3; }
+.anatomy-notes code { font-size: .94em; }
+.anatomy-pips { display: inline-flex; flex-wrap: wrap; justify-content: center; gap: 0 4px; }
+.anatomy-pips > span { white-space: nowrap; }
 @media (max-width: 480px) {
   .anatomy-pin { width: 18px; height: 18px; font-size: .66rem; }
 }

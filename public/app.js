@@ -82,26 +82,21 @@ function cardAnatomy() {
   const card=DECK[anatomyCard];
   const [moduleCode,identifier]=card.code.split('-');
   const parts=[
-    ['concept','Subject','Connect '+esc(card.name)+'.'],
-    ['points','Point value',card.points+' base points.'],
-    ['edge','Pips','Filled +1 · Open −1 on connected edges.'],
-    ['module','Module number','<code>'+esc(moduleCode)+'</code> · '+esc(MODULES[card.module])],
-    ['identifier','Card ID','<code>#'+esc(moduleCode)+'-<b>'+esc(identifier)+'</b></code>']
+    ['concept','Subject',esc(card.name)],
+    ['points','Points',card.points+' base'],
+    ['edge','Pips','<span class="anatomy-pips"><span aria-label="Filled pip adds 1 point">● +1</span><span aria-label="Open pip subtracts 1 point">○ −1</span></span>'],
+    ['module','Module','<code>'+esc(moduleCode)+'</code><br>'+esc(MODULES[card.module])],
+    ['identifier','Card ID','<code>#'+esc(moduleCode)+'-<wbr><b>'+esc(identifier)+'</b></code>']
   ];
   const renderPart=([,label,description],i)=>`<li><span class="anatomy-marker" aria-hidden="true">${i+1}</span><p><strong>${label}</strong><span>${description}</span></p></li>`;
   return `<section id="cardAnatomy" class="panel card-anatomy" aria-labelledby="cardAnatomyTitle">
     <div class="sectionheading"><span class="sectionicon peach">${icon('cards',23)}</span><h2 id="cardAnatomyTitle" tabindex="-1">Anatomy of a Card</h2></div>
-    <div class="anatomy-layout">
-      <div class="anatomy-card">
-        ${previewCard(anatomyCard)}
-        ${parts.map(([part],i)=>`<span class="anatomy-pin anatomy-pin-${part}" aria-hidden="true">${i+1}</span>`).join('')}
-      </div>
-      <ol class="anatomy-notes">
-        ${parts.slice(0,3).map(renderPart).join('')}
-      </ol>
+    <div class="anatomy-card">
+      ${previewCard(anatomyCard)}
+      ${parts.map(([part],i)=>`<span class="anatomy-pin anatomy-pin-${part}" aria-hidden="true">${i+1}</span>`).join('')}
     </div>
-    <ol class="anatomy-notes anatomy-code-notes" start="4">
-      ${parts.slice(3).map((part,i)=>renderPart(part,i+3)).join('')}
+    <ol class="anatomy-notes" aria-label="Card components">
+      ${parts.map(renderPart).join('')}
     </ol>
   </section>`;
 }
