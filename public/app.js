@@ -82,11 +82,10 @@ function cardAnatomy() {
   const card=DECK[anatomyCard];
   const [moduleCode,identifier]=card.code.split('-');
   const parts=[
-    ['concept','Subject',esc(card.name)],
-    ['points','Points',card.points+' base'],
-    ['edge','Pips','<span class="anatomy-pips"><span aria-label="Filled pip adds 1 point">● +1</span><span aria-label="Open pip subtracts 1 point">○ −1</span></span>'],
-    ['module','Module','<code>'+esc(moduleCode)+'</code><br>'+esc(MODULES[card.module])],
-    ['identifier','Card ID','<code>#'+esc(moduleCode)+'-<wbr><b>'+esc(identifier)+'</b></code>']
+    ['concept','Subject','The idea you connect to another card, here '+esc(card.name)+'.'],
+    ['points','Point value',card.points+' base points before edge adjustments.'],
+    ['edge','Pips','On each connected edge, filled circles add 1 and open circles subtract 1 per pip.'],
+    ['identifier','Unique card code','<code>#'+esc(card.code)+'</code> combines module '+esc(moduleCode)+' ('+esc(MODULES[card.module])+') and card ID '+esc(identifier)+'.']
   ];
   const renderPart=([,label,description],i)=>`<li><span class="anatomy-marker" aria-hidden="true">${i+1}</span><p><strong>${label}</strong><span>${description}</span></p></li>`;
   return `<section id="cardAnatomy" class="panel card-anatomy" aria-labelledby="cardAnatomyTitle">
