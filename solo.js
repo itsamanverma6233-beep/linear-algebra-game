@@ -51,13 +51,18 @@ export async function soloStep(s,a,secret,ask=tutorJson,{deferTeaching=false}={}
       let teaching;if(!deferTeaching&&ruling.verdict==='verified'&&!previous?.example)try{teaching=await teachConnection({...p,compactLesson:true},ruling,secret,ask);}catch{}
       storeLearning(s,p,ruling,teaching);
       const answer={correct:ruling.verdict==='verified',text:ruling.reason};
-      delete p.aiError;
+      delete p.aiError;delete p.autoRetryAt;delete p.aiFailures;
       s.feedback=ruling.summary??answer.text;
       s.log.push('Tutor feedback · '+answer.text);
       if(answer.correct)finishReview(s,p.links);
       else if((p.revised||ruling.rechecked)&&ruling.verdict==='incorrect')finishReview(s,[]);
       else {p.stage='learn';s.log.push('Revise your explanation · '+answer.text);}
-    }catch(error){p.stage='learn';p.aiError=true;s.feedback=error.name==='RuleError'?error.message:'AI feedback is unavailable. Retry feedback or withdraw the card.';}
+    }catch(error){
+      p.stage='learn';p.aiError=true;
+      p.aiFailures=(p.aiFailures??0)+1;
+      delete p.autoRetryAt;
+      if(error.retryable&&p.aiFailures===1)p.autoRetryAt=error.retryAt??Date.now()+3000;
+      s.feedback=error.name==='RuleError'?error.message:'AI feedback is unavailable. Retry feedback or withdraw the card.';}
     return;
   }
   requireThat(s.phase==='play'&&s.turn===1,'There is no tutor turn waiting.');

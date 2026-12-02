@@ -99,6 +99,11 @@ test('independent device sessions, reconnect, stale actions and spectator access
   const other=(await(await send(2)).json()).state;
   assert.ok(other.hand.every(id=>!data.state.hand.includes(id)));assert.deepEqual((await(await send(2)).json()).state.hand,other.hand);
   assert.equal((await send(2,{type:'pass',revision:data.revision,ids:[]})).status,400);
+  await send(2,{type:'heartbeat'});
+  const pass={type:'pass',ids:[],turnRound:data.state.round,revision:data.revision};
+  assert.equal((await send(1,{...pass,turnRound:0})).status,409);
+  assert.equal((await send(1,pass)).status,200);
+  assert.equal((await send(1,pass)).status,409);
 });
 test('public split vote, clarification, NVIDIA NIM referee and deferred scoring',async()=>{
  const s=room(3,{fair:true,coop:true});play(s);
@@ -735,4 +740,23 @@ test('solo tutor receives follow-up context and retains a complete longer reply'
    return {text:reply};
  });
  assert.equal(s.chat.at(-1).text,reply);
+});
+
+test('short provider cooldowns recover inside one request',async()=>{
+ const {tutorJson}=await import('./referee.js');
+ let calls=0;
+ const ask=async()=>++calls===1?new Response(null,{status:429,headers:{'Retry-After':'0'}}):Response.json({choices:[{message:{content:'{"text":"Ready"}'}}]});
+ assert.equal((await tutorJson([],'test',ask)).text,'Ready');
+ assert.equal(calls,2);
+});
+
+test('solo recovery preserves the submission and schedules only one automatic retry',async()=>{
+ const s=createRoom('SOLOAA','Learner','human');startSolo(s);play(s);
+ const uid=s.pending.uid,retryAt=Date.now()+30000;
+ const unavailable=async()=>{throw Object.assign(Error('Provider busy'),{name:'RuleError',retryable:true,retryAt});};
+ await soloStep(s,{type:'soloNext'},'test',unavailable);
+ assert.equal(s.pending.autoRetryAt,retryAt);
+ await soloStep(s,{type:'soloNext'},'test',unavailable);
+ assert.equal(s.pending.uid,uid);assert.equal(s.pending.autoRetryAt,undefined);
+ assert.equal(s.pending.aiError,true);assert.equal(s.players[0].score,0);
 });

@@ -113,7 +113,7 @@ let nvidiaRetryAt=0;
 function nvidiaLimit(retryAt){
   const seconds=Math.max(1,Math.ceil((retryAt-Date.now())/1000));
   const wait=seconds<60?seconds+' seconds':Math.ceil(seconds/60)+' minutes';
-  const error=Object.assign(new Error('The AI reached its usage limit. Retry in about '+wait+'.'),{name:'RuleError',retryAt,providerUnavailable:true});
+  const error=Object.assign(new Error('The AI reached its usage limit. Retry in about '+wait+'.'),{name:'RuleError',retryAt,providerUnavailable:true,retryable:true});
   throw error;
 }
 export async function tutorJson(messages,secret,send=fetch,options={},deadline=Infinity){
@@ -141,9 +141,16 @@ export async function tutorJson(messages,secret,send=fetch,options={},deadline=I
       });
     }catch{}
     if(response?.status===429){
-      const seconds=Number(response.headers.get('Retry-After'));
-      const retryAt=Date.now()+1000*(Number.isFinite(seconds)&&seconds>0?seconds:30);
+      const header=response.headers.get('Retry-After');
+      const waitMs=header!==null&&/^\d+$/.test(header)?Number(header)*1000:Date.parse(header)-Date.now();
+      const delay=Number.isFinite(waitMs)?Math.max(250,waitMs):30000;
+      const retryAt=Date.now()+delay;
       if(send===fetch)nvidiaRetryAt=Math.max(nvidiaRetryAt,retryAt);
+      if(!attempt&&delay<=2500&&retryAt+1500<deadline){
+        await new Promise(resolve=>setTimeout(resolve,delay));
+        if(send===fetch&&nvidiaRetryAt>Date.now())nvidiaLimit(nvidiaRetryAt);
+        continue;
+      }
       nvidiaLimit(retryAt);
     }
     if(response?.status===410)throw Object.assign(new Error('The configured AI model has been retired by NVIDIA.'),{name:'RuleError',providerUnavailable:true});
@@ -164,7 +171,7 @@ export async function tutorJson(messages,secret,send=fetch,options={},deadline=I
       if(send===fetch&&nvidiaRetryAt>Date.now())nvidiaLimit(nvidiaRetryAt);
     }
   }
-  throw Object.assign(new Error(message),{name:'RuleError',providerUnavailable:true});
+  throw Object.assign(new Error(message),{name:'RuleError',providerUnavailable:true,retryable:true});
 }
 
 export async function teachConnection(p,ruling,secret,ask=tutorJson){

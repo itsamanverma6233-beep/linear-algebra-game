@@ -43,7 +43,7 @@ export async function api(request,db,secret,services={}) {
   });
   const claimAcceptedLesson=s=>{
     if(!(typeof secret==='string'?secret:secret?.key))return null;
-    const lesson=s.learning?.findLast(l=>l.pointsAwarded!==undefined&&!l.example&&!l.teachingError&&!l.teachingJob);
+    const lesson=s.learning?.findLast(l=>l.pointsAwarded!==undefined&&!l.example&&!l.teachingError&&(!l.teachingJob||l.teachingJob.expires<=Date.now()));
     if(!lesson)return null;
     const id=crypto.randomUUID();
     lesson.teachingJob={id,expires:Date.now()+120000};
@@ -142,7 +142,10 @@ export async function api(request,db,secret,services={}) {
       if(retry)row=await read();const s=JSON.parse(row.data);
       if(a.type==='join')joinRoom(s,a.name,token);
       const me=meOf(s);if(me<0)return json({error:'Join this table first.'},403);
-      const mergeable=['openerVote','openerTie','join','heartbeat','chat','practice','revealPractice','retryLesson'].includes(a.type)||(boundActions.includes(a.type)&&a.submissionId&&a.submissionId===s.pending?.uid);
+      // Chat, presence and worked examples can update a room while a player writes.
+      // Each seat has exactly one turn per round. act() rechecks the hand and grid.
+      const sameTurn=['play','pass'].includes(a.type)&&s.phase==='play'&&me===s.turn&&a.turnRound===s.round;
+      const mergeable=sameTurn||['openerVote','openerTie','join','heartbeat','chat','practice','revealPractice','retryLesson'].includes(a.type)||(boundActions.includes(a.type)&&a.submissionId&&a.submissionId===s.pending?.uid);
       if(!mergeable&&a.revision!==row.revision)return json({error:'The table changed. Review the latest move and try again.'},409);
       if(boundActions.includes(a.type)&&(a.submissionId||s.peerReview)&&a.submissionId!==s.pending?.uid)return json({error:'That submission has finished or changed. Review the current move.'},409);
       s.players[me].lastSeen=Date.now();

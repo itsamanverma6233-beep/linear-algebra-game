@@ -23,7 +23,7 @@ const args=new URLSearchParams(location.search);
 let code=(args.get('room')||'').toUpperCase().slice(0,6),token='',state=null,revision=0,mode=code?'join':'create',page='play',busy=false,polling=false,lib=-1,search='',lastNotice;
 let practiceDrafts={},selectedLessonId='',presenceAt=0;
 let tutorPending=false,tutorMessage='';
-let skipRequest=null,appealDraft=null,lastSoloRecheck='';
+let skipRequest=null,appealDraft=null,lastSoloRecheck='',lastSoloAutoRetry='';
 let cheatQuery='',cheatModule=-1;
 let name='',selected=null,cell=null,exchanging=false,explanation='',chosenLinks=null,reviewLinks=null,chat='',opts=null,reviewDraft='',responseType='',lastUpdate='',boardPosition=null;
 function getSaved(k) {try{return localStorage.getItem('vt:'+k)||'';}catch{return '';}}
@@ -112,12 +112,12 @@ function home() {
   <div class="homegrid">
     <section class="panel lobbyform" aria-labelledby="lobbyTitle">
       <div class="sectionheading"><span class="sectionicon">${icon('players',23)}</span><h2 id="lobbyTitle">Game lobby</h2></div>
-      <div class="tabs" role="group" aria-label="Room action">${[['solo','Solo with AI'],['create','Create a room','plus'],['join','Join a room','join']].map(([value,label,symbol])=>btn(value+'Tab',(symbol?icon(symbol,16)+' ':'')+label,mode===value?'selected':'','aria-pressed="'+(mode===value)+'"')).join('')}</div>
+      <div class="tabs" role="group" aria-label="Room action">${[['solo','Solo with AI','person'],['create','Create a room','plus'],['join','Join a room','join']].map(([value,label,symbol])=>btn(value+'Tab',(symbol?icon(symbol,16)+' ':'')+label,mode===value?'selected':'','aria-pressed="'+(mode===value)+'"')).join('')}</div>
       <form id="entry">
         <label>Your name<span class="fieldwrap lobby-name-field">${icon('person')}<input id="name" autocomplete="nickname" placeholder="Enter your name" maxlength="24" required value="${esc(name)}"></span></label>
         ${mode==='join'?'<label>Room code<input id="roomCode" autocapitalize="characters" maxlength="6" placeholder="Six-character code" required value="'+esc(code)+'"></label>':''}
         ${mode==='solo'?'<label>Difficulty<select id="difficulty"><option value="beginner">Beginner (easier cards, 5 hints)</option><option value="intermediate">Intermediate (4 modules, 3 hints)</option><option value="advanced">Advanced (all 8 modules, 2 hints)</option></select></label>':''}
-        <button class="primary full">${icon(mode==='create'?'plus':'join',17)} ${mode==='solo'?'Start solo match':mode==='create'?'Create room':'Join room'}</button>
+        <button class="primary full">${icon(mode==='solo'?'person':mode==='create'?'plus':'join',17)} ${mode==='solo'?'Start solo match':mode==='create'?'Create room':'Join room'}</button>
         <p class="hint">${mode==='solo'?'Play against an AI tutor and ask questions as you go.':mode==='create'?'Share a room code to invite your players.':'Get the room code from your host.'}</p>
       </form>
     </section>
@@ -284,7 +284,7 @@ function review() {
   if(state.peerReview&&p.stage!=='supporter')return peerReviewPanel(p);
   if(p.supportOffer)return supporterReview(p);
   if(state.solo&&state.turn===0){
-    return '<section class="panel review-panel"><h2>Tutor review</h2><blockquote>'+math(p.explanation)+'</blockquote>'+(p.stage?'<p>'+math(briefReview({reason:state.feedback}))+'</p><p>'+math(lessons[DECK[p.id].module][1])+'</p>'+(p.aiError?btn('soloNext','Retry feedback','primary'):responseType==='revise'?reviewEditor('revise'):btn('revise','Try a revised explanation','primary')):btn('soloNext','Get tutor feedback','primary'))+btn('soloSkip','Withdraw card')+'</section>';
+    return '<section class="panel review-panel"><h2>Tutor review</h2><blockquote>'+math(p.explanation)+'</blockquote>'+(p.stage?'<p>'+math(briefReview({reason:state.feedback}))+'</p><p>'+math(lessons[DECK[p.id].module][1])+'</p>'+(p.autoRetryAt&&lastSoloAutoRetry!==p.uid?'<p role="status">Your move is saved. The tutor will retry automatically.</p>':p.aiError?btn('soloNext','Retry feedback','primary'):responseType==='revise'?reviewEditor('revise'):btn('revise','Try a revised explanation','primary')):btn('soloNext','Get tutor feedback','primary'))+btn('soloSkip','Withdraw card')+'</section>';
   }
   if(state.solo) return soloOpponentReview(p);
   if(p.stage==='checking'){return '<section class="panel review-panel" role="status"><h2>AI is checking this answer</h2><p class="subtext">Checking the explanation, every claimed connection and all objections. Points are pending. You can continue discussing the question.</p><blockquote>'+math(p.challenge?.text??p.explanation)+'</blockquote>'+(p.reviewJob?.expires<Date.now()?btn('referee','Resume interrupted review','primary'):'<p class="hint">The result and learning example will appear for everyone.</p>')+'</section>';}
@@ -478,7 +478,7 @@ function game() {
       },150);
     }
     const pendingTurn=state.phase==='play'&&state.turn===1||state.phase==='review'&&state.turn===0&&!state.pending.stage;
-    if(pendingTurn){app.querySelector('.turnbar').insertAdjacentHTML('afterend','<div class="turnbar" role="status">Thinking through the connection… '+btn('soloNext','Retry tutor')+'</div>');
+    if(pendingTurn){app.querySelector('.turnbar').insertAdjacentHTML('afterend','<div class="turnbar" role="status">Thinking through the connection…</div>');
       setTimeout(()=>{if(!busy&&state===scheduled)move({type:'soloNext'});},150);const scheduled=state;}
     const inviteButton=app.querySelector('.roomhead [data-action="invite"]');inviteButton?.remove();
   }
@@ -540,6 +540,7 @@ async function enter() {
 async function move(action,errorTarget) {
   if(busy)return false;busy=true;
   if(state?.pending&&['vote','referee','tableDecision','appealMove','skipReviewer','supportAnswer','skipSupporter','challenge','worked','defer','revise'].includes(action.type))action={...action,submissionId:state.pending.uid};
+  if(['play','pass'].includes(action.type))action={...action,turnRound:state.round};
   reviewInFlight=['vote','referee','tableDecision','appealMove','skipReviewer','supportAnswer','soloNext'].includes(action.type);
   try{const data=await request({...action,revision});apply(data);return true;}
   catch(e){if(e.status===409)await refresh(true);if(errorTarget)showInlineError(errorTarget,e.message);else notify(e.message);return false;}finally{busy=false;reviewInFlight=false;}
@@ -687,3 +688,12 @@ setInterval(()=>{if(!document.hidden)refresh(!state&&!!code&&!!token&&offline);}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&state)refresh();});
 
 setInterval(async()=>{if(!state||document.hidden||busy||Date.now()-presenceAt<20000)return;presenceAt=Date.now();try{const data=await request({type:'heartbeat',revision});if(data)apply(data);}catch{}},5000);
+
+setInterval(()=>{
+  if(document.hidden||busy||!state?.solo||state.turn!==0||state.phase!=='review')return;
+  const p=state.pending;
+  if(p?.autoRetryAt&&Date.now()>=p.autoRetryAt&&lastSoloAutoRetry!==p.uid){
+    lastSoloAutoRetry=p.uid;
+    move({type:'soloNext'}).then(saved=>{if(!saved&&state?.pending?.uid===p.uid)render();});
+  }
+},2000);
