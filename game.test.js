@@ -766,3 +766,38 @@ test('solo recovery preserves the submission and schedules only one automatic re
  assert.equal(s.pending.uid,uid);assert.equal(s.pending.autoRetryAt,undefined);
  assert.equal(s.pending.aiError,true);assert.equal(s.players[0].score,0);
 });
+
+test('hint, solo review and tutor chat survive background revisions without repeat provider calls',async()=>{
+ const sqlite=new DatabaseSync(':memory:');
+ sqlite.exec(readFileSync(new URL('./drizzle/0000_game_rooms.sql',import.meta.url),'utf8'));
+ const db={prepare:sql=>({bind:(...args)=>({first:()=>sqlite.prepare(sql).get(...args),run:()=>({meta:sqlite.prepare(sql).run(...args)})})})};
+ const token='1'.repeat(48),s=createRoom('ABCDEF','Learner',token);startSolo(s);
+ s.board={'0,0':4};s.players[0].hand=[3];s.aiRequired=true;
+ sqlite.prepare('INSERT INTO rooms (code,revision,data,expires) VALUES (?,1,?,?)').run(s.code,JSON.stringify(s),Date.now()+60000);
+ let calls=0;
+ const services={waitUntil:task=>{void task;},teach:async()=>({example:'One row of [1, 2] is [1, 2].'}),ask:async messages=>{
+   calls++;
+   await send({type:'heartbeat'});
+   const evidence=JSON.parse(messages[1].content);
+   if(Array.isArray(evidence))return {index:0,text:'Describe what a row contains.'};
+   if(evidence.question)return {text:'A row is a horizontal list of entries.'};
+   return {reason:'The move states what a matrix row represents.',objections:[],connections:[{index:0,status:'supported',quote:evidence.submittedExplanation,reason:'A matrix row gives the entries across one row.'}]};
+ }};
+ async function send(action){
+   const request=new Request('http://table/api/ABCDEF',{method:action?'POST':'GET',headers:{Authorization:'Bearer '+token},body:action?JSON.stringify(action):undefined});
+   const response=await api(request,db,'test',services);
+   assert.equal(response.status,200);
+   return response.json();
+ }
+ await send({type:'heartbeat'});
+ const hinted=await send({type:'hint',revision:1,turnRound:1});
+ assert.equal(hinted.state.hint.text,'Describe what a row contains.');
+ assert.equal(hinted.state.players[0].score,-1);assert.equal(hinted.state.hintsLeft,4);assert.equal(calls,1);
+ const played=await send({type:'play',id:3,x:1,y:0,text:'A matrix row is its horizontal list of entries.',turnRound:1,revision:hinted.revision});
+ await send({type:'heartbeat'});
+ const reviewed=await send({type:'soloNext',turnRound:1,turnSeat:0,submissionId:played.state.pending.uid,reviewStage:null,revision:played.revision});
+ assert.equal(reviewed.state.board['1,0'],3);assert.equal(calls,3);
+ const chat=await send({type:'chat',text:'What is a row?',revision:reviewed.revision});
+ assert.deepEqual(chat.state.chat.map(m=>m.text),['What is a row?','A row is a horizontal list of entries.']);
+ assert.equal(calls,4);
+});

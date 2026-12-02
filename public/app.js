@@ -22,7 +22,7 @@ const cardImg=(id,lazy=false)=>'<img draggable="false"'+(lazy?' loading="lazy" w
 const args=new URLSearchParams(location.search);
 let code=(args.get('room')||'').toUpperCase().slice(0,6),token='',state=null,revision=0,mode=code?'join':'create',page='play',busy=false,polling=false,lib=-1,search='',lastNotice;
 let practiceDrafts={},selectedLessonId='',presenceAt=0;
-let tutorPending=false,tutorMessage='';
+let hintPending=false,tutorPending=false,tutorMessage='';
 let skipRequest=null,appealDraft=null,lastSoloRecheck='',lastSoloAutoRetry='';
 let cheatQuery='',cheatModule=-1;
 let name='',selected=null,cell=null,exchanging=false,explanation='',chosenLinks=null,reviewLinks=null,chat='',opts=null,reviewDraft='',responseType='',lastUpdate='',boardPosition=null;
@@ -203,7 +203,8 @@ function handActions(){
     ?btn('pass',hasSelection?'Exchange this card and pass':'Select a card to exchange','secondary',hasSelection?'':'disabled')
     :canExchange?btn('exchange','Exchange card and pass','secondary')
       :state.solo?btn('passNoStock','Pass turn','secondary'):btn('exchange','Exchange card and pass','secondary','disabled');
-  const hint=btn('hint','Get a hint<small>−1 point, '+state.hintsLeft+' left</small>','secondary',state.hintsLeft?'':'disabled');
+  const hint=btn('hint',hintPending?'Getting a hint…':'Get a hint<small>−1 point, '+state.hintsLeft+' left</small>',
+    'secondary',hintPending?'disabled aria-busy="true"':state.hintsLeft?'':'disabled');
   return '<div class="hand-actions">'+exchange+hint+'</div>'+
     (canExchange?'':'<p class="hint">No replacement cards are available.</p>')+
     (exchanging?btn('cancelPass','Cancel exchange','textbtn'):'')+
@@ -540,7 +541,9 @@ async function enter() {
 async function move(action,errorTarget) {
   if(busy)return false;busy=true;
   if(state?.pending&&['vote','referee','tableDecision','appealMove','skipReviewer','supportAnswer','skipSupporter','challenge','worked','defer','revise'].includes(action.type))action={...action,submissionId:state.pending.uid};
-  if(['play','pass'].includes(action.type))action={...action,turnRound:state.round};
+  if(['play','pass','hint'].includes(action.type))action={...action,turnRound:state.round};
+  if(action.type==='soloNext')action={...action,turnRound:state.round,turnSeat:state.turn,
+    submissionId:state.pending?.uid??null,reviewStage:state.pending?.stage??null};
   reviewInFlight=['vote','referee','tableDecision','appealMove','skipReviewer','supportAnswer','soloNext'].includes(action.type);
   try{const data=await request({...action,revision});apply(data);return true;}
   catch(e){if(e.status===409)await refresh(true);if(errorTarget)showInlineError(errorTarget,e.message);else notify(e.message);return false;}finally{busy=false;reviewInFlight=false;}
@@ -617,7 +620,12 @@ document.addEventListener('click',async e=>{
     case 'soloTab':case 'createTab':case 'joinTab':
       mode=action.slice(0,-3);render();app.querySelector('[data-action="'+action+'"]')?.focus();return;
     case 'soloSkip':await move({type:'soloSkip'});return;
-    case 'hint':notify('Preparing your hint…');await move({type:'hint'});return;
+    case 'hint':
+      if(busy)return;
+      hintPending=true;render();
+      try{await move({type:'hint'});}
+      finally{hintPending=false;render();}
+      return;
     case 'soloNext':await move({type:'soloNext'});return;
     case 'openModule':
       lib=Number(b.dataset.moduleIndex);search='';page='library';render();$('#libraryTitle')?.focus();return;

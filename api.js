@@ -134,7 +134,14 @@ export async function api(request,db,secret,services={}) {
       return json({error:'Room code already in use. Create a table again.'},409);
     }
     if(!row)return json({error:'Room not found. Check the code with the host.'},404);
-    let job=null,acceptedLesson=null,committed=false;
+    let job=null,acceptedLesson=null,committed=false,aiContext;
+    const aiResponses=new Map();
+    const askOnce=(messages,key,send,options)=>{
+      // A concurrent update may require saving again. Reuse the provider response.
+      const prompt=a.type==='chat'?'question':JSON.stringify(messages);
+      if(!aiResponses.has(prompt))aiResponses.set(prompt,(services.ask??tutorJson)(messages,key,send,options));
+      return aiResponses.get(prompt);
+    };
     const boundActions=['vote','skipReviewer','referee','tableDecision','appealMove','supportAnswer','skipSupporter','challenge','revise','worked','defer'];
     // Short state mutations are retried against the latest revision. Vote identities
     // prevent a retry from ever applying to a different explanation.
@@ -144,9 +151,20 @@ export async function api(request,db,secret,services={}) {
       const me=meOf(s);if(me<0)return json({error:'Join this table first.'},403);
       // Chat, presence and worked examples can update a room while a player writes.
       // Each seat has exactly one turn per round. act() rechecks the hand and grid.
-      const sameTurn=['play','pass'].includes(a.type)&&s.phase==='play'&&me===s.turn&&a.turnRound===s.round;
-      const mergeable=sameTurn||['openerVote','openerTie','join','heartbeat','chat','practice','revealPractice','retryLesson'].includes(a.type)||(boundActions.includes(a.type)&&a.submissionId&&a.submissionId===s.pending?.uid);
-      if(!mergeable&&a.revision!==row.revision)return json({error:'The table changed. Review the latest move and try again.'},409);
+      const sameTurn=['play','pass','hint'].includes(a.type)&&s.phase==='play'&&me===s.turn&&a.turnRound===s.round;
+      const sameSoloStep=a.type==='soloNext'&&s.solo&&a.turnRound===s.round&&a.turnSeat===s.turn&&
+        (s.pending?.uid??null)===a.submissionId&&(s.pending?.stage??null)===a.reviewStage;
+      const usesAI=a.type==='hint'||s.solo&&['soloNext','chat'].includes(a.type);
+      if(usesAI&&a.type!=='chat'){
+        const context=JSON.stringify([s.phase,s.round,s.turn,s.pending,s.board,s.players[s.turn].hand]);
+        if(aiContext!==undefined&&aiContext!==context)
+          return json({error:'That turn or review has ended.'},409);
+        aiContext=context;
+        if(a.turnRound!==undefined&&!(sameTurn||sameSoloStep))
+          return json({error:'That turn or review has ended.'},409);
+      }
+      const mergeable=sameTurn||sameSoloStep||['openerVote','openerTie','join','heartbeat','chat','practice','revealPractice','retryLesson'].includes(a.type)||(boundActions.includes(a.type)&&a.submissionId&&a.submissionId===s.pending?.uid);
+      if(!mergeable&&!(usesAI&&retry)&&a.revision!==row.revision)return json({error:'The table changed. Review the latest move and try again.'},409);
       if(boundActions.includes(a.type)&&(a.submissionId||s.peerReview)&&a.submissionId!==s.pending?.uid)return json({error:'That submission has finished or changed. Review the current move.'},409);
       s.players[me].lastSeen=Date.now();
       // Existing rooms switch rules at the next placement, after any in-flight review.
@@ -188,14 +206,12 @@ export async function api(request,db,secret,services={}) {
         const draft=lessonDraft(lesson);
         await queueLesson(draft,lesson,id,lesson.uid);
         return respond(await read());
-      }else if(a.type==='hint')await giveHint(s,me,secret);
-      else if(s.solo&&!['practice','revealPractice','skipReviewer','skipTurn'].includes(a.type))await soloStep(s,a,secret,undefined,{deferTeaching:true});
+      }else if(a.type==='hint')await giveHint(s,me,secret,askOnce);
+      else if(s.solo&&!['practice','revealPractice','skipReviewer','skipTurn'].includes(a.type))await soloStep(s,a,secret,askOnce,{deferTeaching:true});
       else act(s,me,a);
       job=claimReview(s);
       acceptedLesson=claimAcceptedLesson(s);
       if((await write(s,row.revision)).meta.changes){committed=true;break;}
-      // Never repeat paid/network work on a stale snapshot.
-      if(['hint','soloNext','retryLesson'].includes(a.type)||(s.solo&&a.type==='chat'))break;
     }
     if(!committed)return json({error:'The table is busy. Please retry.'},409);
     if(job)await dispatchReview(job);
