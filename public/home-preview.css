@@ -76,18 +76,19 @@
 .preview-arrow { width: 44px; padding: 0; font-size: 1.45rem; }
 #previewPosition { font: .75rem ui-monospace, monospace; white-space: nowrap; }
 .lobby-name-field { display: block; }
+.homegrid { align-items: start; }
 .card-anatomy { scroll-margin-top: calc(var(--header-height, 70px) + 14px); }
 .anatomy-layout {
   display: grid;
-  grid-template-columns: minmax(105px, .85fr) minmax(0, 1.1fr);
+  grid-template-columns: minmax(105px, .75fr) minmax(0, 1.35fr);
   align-items: center;
   gap: clamp(13px, 2vw, 24px);
-  margin-top: 20px;
+  margin-top: 14px;
 }
 .anatomy-card {
   position: relative;
   width: 100%;
-  max-width: 205px;
+  max-width: 176px;
   margin-inline: auto;
 }
 .anatomy-card .preview-card { display: block; width: 100%; box-shadow: 0 4px 12px #29223d25; }
@@ -113,11 +114,11 @@
 .anatomy-pin-module { top: 73%; left: 16%; }
 .anatomy-pin-identifier { top: 73%; left: 38%; }
 .anatomy-notes { list-style: none; padding: 0; margin: 0; }
-.anatomy-notes li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; padding-block: 8px; }
+.anatomy-notes li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; padding-block: 6px; }
 .anatomy-notes li + li { border-top: 1px solid var(--border); }
 .anatomy-marker { color: #48317e; background: #f0e9fa; }
-.anatomy-notes strong { font-size: .9rem; }
-.anatomy-notes p { margin-top: 3px; color: var(--muted); font-size: .79rem; line-height: 1.45; }
+.anatomy-notes strong { color: var(--ink); }
+.anatomy-notes p { margin: 0; align-self: center; color: var(--muted); font-size: .84rem; line-height: 1.4; }
 @media (max-width: 420px) {
   .anatomy-layout { grid-template-columns: 1fr; }
   .anatomy-card { max-width: 150px; }
