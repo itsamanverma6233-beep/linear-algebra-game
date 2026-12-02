@@ -48,8 +48,9 @@ const rng=n=>Array.from(crypto.getRandomValues(new Uint8Array(n)));
 const makeToken=()=>rng(24).map(n=>n.toString(16).padStart(2,'0')).join('');
 function notify(text) {$('#notice').textContent=text;$('#notice').classList.add('visible');clearTimeout(lastNotice);lastNotice=setTimeout(()=>$('#notice').classList.remove('visible'),4700);}
 function modal(title,html) {
-  $('#dialogBody').innerHTML='<div class="modalhead"><h2 id="modalTitle">'+esc(title)+'</h2>'+btn('close',icon('close'),'iconbtn','aria-label="Close"')+'</div>'+html;
+  $('#dialogBody').innerHTML='<div class="modalhead"><h2 id="modalTitle">'+esc(title)+'</h2>'+btn('close',icon('close'),'iconbtn','aria-label="Close" autofocus')+'</div>'+html;
   if(!dialog.open)dialog.showModal();
+  dialog.scrollTop=0;
 }
 function guide() {
   modal('How to play', `<div class="play-guide">
@@ -103,7 +104,7 @@ function home() {
    </section><section class="seat-form"><div class="eyeline"><span class="inkline"></span>Game setup</div><h2>Take a seat.</h2>
      <div class="mode-switch" role="group" aria-label="Play mode">${modeButtons}</div><p class="mode-help">${modeHelp[mode]}</p>
      <form id="entry"><label>Your name<input id="name" autocomplete="nickname" placeholder="Enter your name" maxlength="24" required value="${esc(name)}"></label>
-     ${mode==='join'?'<label>Room code<input id="roomCode" autocapitalize="characters" maxlength="6" placeholder="Six-character code" required value="'+esc(code)+'"></label>':''}
+     ${mode==='join'?'<label>Room code<input id="roomCode" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go" maxlength="6" placeholder="Six-character code" required value="'+esc(code)+'"></label>':''}
      ${mode==='solo'?'<label>Difficulty<select id="difficulty"><option value="beginner">Beginner</option><option value="intermediate">Intermediate</option><option value="advanced">Advanced</option></select></label>':''}
      <button class="primary full">${icon(mode==='solo'?'cards':mode==='create'?'plus':'join',18)} ${mode==='solo'?'Start solo game':mode==='create'?'Create room':'Join room'}</button></form></section></div>
    <section class="deck-index"><div class="indexhead"><h2 id="deckOverview" tabindex="-1">Explore the deck</h2><span>8 modules</span></div><div class="module-index">${moduleList()}</div></section>`;
@@ -134,7 +135,7 @@ function readingCard(topic){
 }
 function cheatSheet() {
   app.innerHTML=shelfHeader('Study / 8 chapters','Revision <em>notes.</em>','Definitions, worked examples and connections across the deck.')+
-    '<div class="atlas-layout"><aside class="atlas-nav"><label>Find a topic<input type="search" id="cheatSearch" placeholder="Rank, inverse, projection…" value="'+esc(cheatQuery)+'"></label><div class="rail-label">Chapters</div><div class="rail-items">'+
+    '<div class="atlas-layout"><aside class="atlas-nav"><label>Find a topic<input type="search" enterkeyhint="search" id="cheatSearch" placeholder="Rank, inverse, projection…" value="'+esc(cheatQuery)+'"></label><div class="rail-label">Chapters</div><div class="rail-items">'+
     chapterControl(-1,studyChapter===-1,'studyChapter',revisionTopics.length)+MODULES.map((m,i)=>chapterControl(i,i===studyChapter,'studyChapter',String(revisionTopics.filter(t=>t.module===i).length))).join('')+'</div></aside><div class="atlas-content" id="cheatTopics"></div></div>';
   const update=()=>{
     const q=cheatQuery.trim().toLowerCase();
@@ -157,7 +158,7 @@ const pageSize=24;
 function library() {
   app.innerHTML=shelfHeader('Collection / '+DECK.length+' cards','Card <em>library.</em>','Find a concept, inspect its scoring edges, or explore a module.',
     '<details class="print-download"><summary>'+icon('book')+' Printable edition</summary><div><p>Print pages 8–17 at actual size for the original cards. The full edition includes rules, a score tracker and blank cards.</p><a href="./LinearAlgebraGame.pdf" download>Download PDF</a></div></details>')+
-    '<div class="atlas-layout"><aside class="atlas-nav"><label>Find a card<input id="search" type="search" placeholder="Concept or card code…" value="'+esc(search)+'"></label><div class="rail-label">Modules</div><div class="rail-items">'+
+    '<div class="atlas-layout"><aside class="atlas-nav"><label>Find a card<input id="search" type="search" enterkeyhint="search" placeholder="Concept or card code…" value="'+esc(search)+'"></label><div class="rail-label">Modules</div><div class="rail-items">'+
     chapterControl(-1,lib===-1,'collectionChapter',DECK.length)+MODULES.map((m,i)=>chapterControl(i,lib===i,'collectionChapter',counts[i])).join('')+'</div></aside><div class="atlas-content" id="results"></div></div>';
   $('#search').oninput=e=>{search=e.target.value;libPage=0;showCards();};
   showCards();
@@ -255,7 +256,7 @@ function drawBoard() {
       return '<path d="M'+(x-xmin+.5)+' '+(y-ymin+.5)+' L'+(tx-xmin+.5)+' '+(ty-ymin+.5)+'"/>';
     }).join('');
   }
-  const traceKey=[origin,affected.join('/'),p?'review':preview?'proposed':'accepted'].join('|');
+  const traceKey=[origin,affected.join('/'),recent?.pos].join('|');
   const changed=traceKey!==lastTrace;lastTrace=traceKey;
   return '<section class="boardpanel"><div class="boardtop"><h2>'+icon('grid',16)+' Playing grid</h2><span>'+Object.keys(b).length+' on table · '+state.deckCount+' in draw pile</span></div><div class="boardscroll" id="boardscroll"><div class="boardwrap"><div class="board" style="--cols:'+cols+';--rows:'+rows+'">'+(threads?'<svg class="threads '+(changed?'fresh':'')+'" viewBox="0 0 '+cols+' '+rows+'" preserveAspectRatio="none" aria-hidden="true">'+threads+'</svg>':'')+boardCells+'</div></div></div><div class="board-caption">'+(preview?'Proposed connection':p?'Connection under review':recent?'Latest accepted connection':active?'Choose an open space':'Place cards along a row or column')+'</div></section>';
 }
@@ -263,7 +264,7 @@ function placement() {
   if(!cell||selected===null||exchanging||state.phase!=='play'||state.turn!==state.me)return '';
   const [x,y]=cell.split(',').map(Number),links=connected(state.board,x,y,state.options.mode);
   chosenLinks??=links.map(l=>l.pos);
-  return '<section class="panel placement-panel"><h2>Explain your connection</h2><p class="subtext"><b>'+esc(DECK[selected].name)+'</b> connects to</p>'+linkList(links,state.options.mode==='flexible'?'chosen':'',chosenLinks)+'<label>Your explanation<textarea id="explain" maxlength="1200" placeholder="State one valid link to each connected card…">'+esc(explanation)+'</textarea></label><div class="actions">'+btn('play','Submit for review','primary')+'<span class="hint">'+points(selected,links.filter(l=>chosenLinks.includes(l.pos)))+' possible points</span></div></section>';
+  return '<section class="panel placement-panel"><div class="sectionheading"><h2 id="explainTitle" tabindex="-1">Explain your connection</h2>'+btn('changeSpace','Change space','textbtn')+'</div><p class="subtext"><b>'+esc(DECK[selected].name)+'</b> connects to</p>'+linkList(links,state.options.mode==='flexible'?'chosen':'',chosenLinks)+'<label>Your explanation<textarea id="explain" maxlength="1200" placeholder="State one valid link to each connected card…">'+esc(explanation)+'</textarea></label><div class="actions">'+btn('play','Submit for review','primary')+'<span class="hint">'+points(selected,links.filter(l=>chosenLinks.includes(l.pos)))+' possible points</span></div></section>';
 }
 function linkList(links,which,chosen) {
   return '<div class="links">'+links.map(l=>which?'<label><input type="checkbox" data-links="'+which+'" value="'+l.pos+'" '+(chosen.includes(l.pos)?'checked':'')+'>'+esc(DECK[l.id].name)+'</label>':'<span>'+esc(DECK[l.id].name)+'</span>').join('')+'</div>';
@@ -518,7 +519,7 @@ function game() {
     '<section class="score-strip panel" aria-label="Scoreboard"><h2>Scoreboard</h2>'+seats()+'</section>'+
     '<div class="gamecolumns inplay"><div class="flow">'+turnHeading+drawBoard()+'</div><aside class="flow turn-tools">'+turnTools+'</aside></div>'+
     '<div class="table-records"><aside class="flow table-log"><details class="panel compact-panel" data-panel="discussion"><summary>Table discussion</summary>'+
-    '<div class="messages">'+messages+'</div><form id="chatForm"><input aria-label="Table message" id="chat" maxlength="500" placeholder="Message the table" value="'+esc(chat)+'"><button class="secondary">Send</button></form></details></aside></div>';
+    '<div class="messages">'+messages+'</div><form id="chatForm"><input aria-label="Table message" id="chat" enterkeyhint="send" maxlength="500" placeholder="Message the table" value="'+esc(chat)+'"><button class="secondary">Send</button></form></details></aside></div>';
   const side=app.querySelector('.table-log');
   if(state.phase==='play'&&!state.solo&&state.turnDeadline){
     app.querySelector('.turnbar').insertAdjacentHTML('beforeend','<time id="turnClock" title="Turn passes at zero"></time>');
@@ -689,6 +690,22 @@ async function copyInvite() {
     status.textContent='Select Copy to share the highlighted link.';
   }
 }
+function revealControl(element){
+  const rect=element.getBoundingClientRect();
+  if(rect.top<siteHeader.offsetHeight||rect.bottom>innerHeight){
+    element.scrollIntoView({
+      block:rect.height>innerHeight-siteHeader.offsetHeight?'start':'nearest',
+      behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'
+    });
+  }
+}
+function revealBoard(keyboard){
+  if(keyboard){
+    app.querySelector('.space:enabled')?.focus();
+  }else if(matchMedia('(max-width: 700px)').matches){
+    revealControl($('.boardpanel'));
+  }
+}
 document.addEventListener('click',async e=>{
   const b=e.target.closest('[data-action]');if(!b)return;
   const action=b.dataset.action,id=Number(b.dataset.id);
@@ -740,9 +757,18 @@ document.addEventListener('click',async e=>{
     case 'start':await move({type:'start',options:opts});return;
     case 'select':
       selected=selected===id?null:id;cell=null;chosenLinks=null;render();
-      if(selected!==null&&!exchanging){const target=app.querySelector('.space:enabled');target?.focus({preventScroll:true});if(innerWidth<760)$('#boardscroll').scrollIntoView({block:'center'});}
+      if(selected!==null&&!exchanging)revealBoard(e.detail===0);
       return;
-    case 'cell':cell=b.dataset.pos;chosenLinks=null;render();$('#explain')?.focus();return;
+    case 'changeSpace':
+      cell=null;chosenLinks=null;render();revealBoard(e.detail===0);return;
+    case 'cell': {
+      cell=b.dataset.pos;chosenLinks=null;render();
+      if(e.detail!==0&&matchMedia('(max-width: 700px) and (pointer: coarse)').matches){
+        $('#explainTitle')?.focus({preventScroll:true});
+        revealControl($('.placement-panel'));
+      }else $('#explain')?.focus();
+      return;
+    }
     case 'exchange':exchanging=true;cell=null;selected=null;render();return;
     case 'cancelPass':exchanging=false;selected=null;render();return;
     case 'passNoStock':await move({type:'pass',ids:[]});return;

@@ -34,7 +34,10 @@
 .sp-key i {font:italic 22px Georgia,serif}
 .sp-stepper {display:flex;align-items:center;justify-content:space-between;gap:3px}
 .sp-stepper button {border:1px solid var(--sp-rule);background:transparent;color:var(--sp-paper);border-radius:0;font:20px/1 var(--sp-mono);width:44px;height:44px;padding:0;min-width:0;cursor:pointer;transition:background .12s}
-.sp-stepper button:hover:enabled,.sp-stepper button:focus-visible {background:#295146}
+.sp-stepper button:focus-visible {background:#295146}
+@media (hover: hover) and (pointer: fine) {
+.sp-stepper button:hover:enabled {background:#295146}
+}
 .sp-stepper button:focus-visible {outline:2px solid var(--sp-lime);outline-offset:2px}
 .sp-stepper button:disabled {opacity:.37;cursor:default}
 .sp-count {display:block;min-width:26px;text-align:center;font:16px/1.25 var(--sp-mono);color:var(--sp-paper)}
