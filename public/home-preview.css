@@ -113,12 +113,11 @@
 .anatomy-pin-edge { top: 8%; left: 64%; }
 .anatomy-pin-module { top: 73%; left: 16%; }
 .anatomy-pin-identifier { top: 73%; left: 38%; }
-.anatomy-notes { list-style: none; padding: 0; margin: 0; }
-.anatomy-notes li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; padding-block: 6px; }
-.anatomy-notes li + li { border-top: 1px solid var(--border); }
+.anatomy-notes { list-style: none; display: grid; gap: 9px; padding: 0; margin: 0; }
+.anatomy-notes li { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 9px; }
 .anatomy-marker { color: #48317e; background: #f0e9fa; }
-.anatomy-notes strong { color: var(--ink); }
-.anatomy-notes p { margin: 0; align-self: center; color: var(--muted); font-size: .84rem; line-height: 1.4; }
+.anatomy-notes strong { color: var(--ink); display: block; }
+.anatomy-notes p { margin: 0; color: var(--muted); font-size: .84rem; line-height: 1.35; }
 @media (max-width: 420px) {
   .anatomy-layout { grid-template-columns: 1fr; }
   .anatomy-card { max-width: 150px; }
@@ -147,7 +146,8 @@
   border-radius: 7px;
   font-size: 22px;
 }
-.deck-label { min-width: 0; }
+.deck-label { display: grid; gap: 3px; min-width: 0; }
+.deck-code { color: var(--muted); font: 600 .72rem/1.2 ui-monospace, monospace; }
 .deck-label strong { overflow-wrap: anywhere; line-height: 1.2; }
 @media (max-width: 900px) {
   .preview-hero { grid-template-columns: 1fr; }

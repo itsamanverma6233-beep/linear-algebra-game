@@ -82,11 +82,11 @@ function cardAnatomy() {
   const card=DECK[anatomyCard];
   const [moduleCode,identifier]=card.code.split('-');
   const parts=[
-    ['concept','Concept, theorem, or example','Connect <b>'+esc(card.name)+'</b> to a card on the board.'],
-    ['points','Point value',card.points+' base points before edge adjustments.'],
-    ['edge','Pips','Per pip on a connected edge of the played card: filled +1, open −1.'],
-    ['module','Module number','<code>'+esc(moduleCode)+'</code> is '+esc(MODULES[card.module])+'. Color also identifies the module.'],
-    ['identifier','Card identifier','<code>'+esc(identifier)+'</code> identifies the card. Search <code>#'+esc(card.code)+'</code> in the library.']
+    ['concept','Subject',esc(card.name)+' is what you connect.'],
+    ['points','Point value',card.points+' base points.'],
+    ['edge','Pips','Filled +1, open −1 on connected edges.'],
+    ['module','Module number','<code>'+esc(moduleCode)+'</code> · '+esc(MODULES[card.module])],
+    ['identifier','Card ID','<code>'+esc(identifier)+'</code> · Find by <code>#'+esc(card.code)+'</code>.']
   ];
   return `<section id="cardAnatomy" class="panel card-anatomy" aria-labelledby="cardAnatomyTitle">
     <div class="sectionheading"><span class="sectionicon peach">${icon('cards',23)}</span><h2 id="cardAnatomyTitle" tabindex="-1">Anatomy of a Card</h2></div>
@@ -96,7 +96,7 @@ function cardAnatomy() {
         ${parts.map(([part],i)=>`<span class="anatomy-pin anatomy-pin-${part}" aria-hidden="true">${i+1}</span>`).join('')}
       </div>
       <ol class="anatomy-notes">
-        ${parts.map(([,label,description],i)=>`<li><span class="anatomy-marker" aria-hidden="true">${i+1}</span><p><strong>${label}.</strong> ${description}</p></li>`).join('')}
+        ${parts.map(([,label,description],i)=>`<li><span class="anatomy-marker" aria-hidden="true">${i+1}</span><p><strong>${label}</strong><span>${description}</span></p></li>`).join('')}
       </ol>
     </div>
   </section>`;
@@ -105,7 +105,7 @@ function cardAnatomy() {
 function moduleList() {
   return MODULES.map((title,i)=>btn('openModule',
     dot(i)+
-    '<span class="deck-label"><strong>'+esc(title)+'</strong></span>',
+    '<span class="deck-label"><span class="deck-code">M'+i+'</span><strong>'+esc(title)+'</strong></span>',
     'deck-module','data-module-index="'+i+'"')).join('');
 }
 function home() {
