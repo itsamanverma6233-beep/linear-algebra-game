@@ -383,27 +383,33 @@ function timeline() {
   if(live&&!records.some(record=>record.uid===live.uid))entries.push(live);
   entries.push(...(state.turnEvents??[]));
   if(!entries.length)return '<p class="hint">Submissions, reviews, exchanges and passes will appear here.</p>';
-  return entries.sort((a,b)=>(b.createdAt??0)-(a.createdAt??0)).map(entry=>{
-    if(entry.kind==='opener'){
-      const why=entry.method==='earliest'?'Tied for most picks · Selected first on the earliest qualifying ballot':entry.method==='noPicks'?'No picks submitted · Drawn at random':entry.method==='starter'?esc(state.players[entry.by].name)+' broke the tie':entry.method==='timeout'?'Drawn from the tied cards after timeout':'Most players selected this card';
-      return '<article class="move-entry"><strong>Opening card · '+math(DECK[entry.card].name)+'</strong><p>'+why+'</p><p class="hint">'+entry.cards.map((id,i)=>math(DECK[id].name)+' · '+entry.counts[i]).join(' / ')+'</p></article>';
-    }
-    if(entry.kind){
-      const name=state.players[entry.by]?.name||'Player';
-      const text=entry.kind==='exchange'?'exchanged '+entry.count+' card'+(entry.count===1?'':'s')+' and passed':entry.kind==='timeout'?'ran out of time and passed':entry.kind==='skipped'?'had their turn skipped':'passed their turn';
-      return '<article class="move-entry turn-event"><strong>'+esc(name)+'</strong> '+text+'<p class="hint">Round '+entry.round+(entry.kind==='exchange'?' (replacement drawn)':entry.kind==='timeout'?' (cards and score kept)':' (cards kept)')+'</p></article>';
-    }
-    const [label,tone]=entry.verdict?(entry.decisionBy&&entry.verdict==='unresolved'?[entry.decisionBy==='none'?'AI review unavailable':'Unresolved','pending']:reviewResult(entry.verdict)):['Submitted','submitted'];
-    const name=state.players[entry.by]?.name||'Player',reason=briefReview(entry);
-    const source=entry.placedBy===undefined?'':' explained a card placed by '+esc(state.players[entry.placedBy].name);
-    const awarded=entry.pointsAwarded===undefined?'':'<p class="timeline-reason">'+esc(name)+' earned '+entry.pointsAwarded+' points.</p>';
-    const decision=entry.verdict?'<div class="ai-decision '+tone+'"><strong>'+label+(entry.decisionBy==='table'?' by table vote':tone==='pending'?'':' by AI')+'</strong>'+(reason?'<p class="timeline-reason">'+math(reason)+'</p>':'')+awarded+'</div>':'<p class="hint timeline-waiting" role="status">'+esc(entry.waiting)+'</p>';
-    const counts=entry.voteTotals;
-    const totals=counts?'<p class="hint">'+(counts.agree||0)+' Agree · '+(counts.disagree||0)+' Disagree · '+(counts.unsure||0)+' Unsure'+(counts.absent?' · '+counts.absent+' No vote':'')+'</p>':'';
-    const appeal=entry.appeal?'<p class="timeline-reason"><strong>'+esc(state.players[entry.appeal.by]?.name)+' appealed</strong> · '+math(entry.appeal.text)+'</p>':'';
-    const appealStatus=entry.appealStatus?'<p class="hint">'+esc(entry.appealStatus)+'</p>':'';
-    return '<article class="move-entry"><strong>'+esc(name)+(source||' submitted')+'</strong>'+(entry.card?'<p class="timeline-concepts">'+math(entry.card)+' with '+entry.neighbors.map(math).join(', ')+'</p>':'')+'<p class="timeline-answer">'+math(entry.submitted)+'</p>'+totals+(entry.votesHidden?'':publicReviews(entry))+appeal+decision+appealStatus+(entry.supportOutcome?'<p class="hint timeline-waiting">'+esc(entry.supportOutcome)+'</p>':'')+'</article>';
-  }).join('');
+  entries.sort((a,b)=>(b.createdAt??0)-(a.createdAt??0));
+  const [latest,...earlier]=entries;
+  return '<div class="timeline-latest timeline-entries history-list"><h3>Latest move</h3>'+renderTimelineEntry(latest)+'</div>'+
+    (earlier.length?'<div class="timeline-history"><h3 id="earlierMovesTitle">Earlier moves</h3>'+
+      '<div id="earlierMoves" class="timeline-list timeline-entries history-list" role="region" aria-labelledby="earlierMovesTitle" tabindex="0">'+earlier.map(renderTimelineEntry).join('')+'</div></div>':'');
+}
+function renderTimelineEntry(entry) {
+  const identity=' data-entry-id="'+esc(entry.uid??'')+'"';
+  if(entry.kind==='opener'){
+    const why=entry.method==='earliest'?'Tied for most picks · Selected first on the earliest qualifying ballot':entry.method==='noPicks'?'No picks submitted · Drawn at random':entry.method==='starter'?esc(state.players[entry.by].name)+' broke the tie':entry.method==='timeout'?'Drawn from the tied cards after timeout':'Most players selected this card';
+    return '<article class="move-entry"'+identity+'><strong>Opening card · '+math(DECK[entry.card].name)+'</strong><p>'+why+'</p><p class="hint">'+entry.cards.map((id,i)=>math(DECK[id].name)+' · '+entry.counts[i]).join(' / ')+'</p></article>';
+  }
+  if(entry.kind){
+    const name=state.players[entry.by]?.name||'Player';
+    const text=entry.kind==='exchange'?'exchanged '+entry.count+' card'+(entry.count===1?'':'s')+' and passed':entry.kind==='timeout'?'ran out of time and passed':entry.kind==='skipped'?'had their turn skipped':'passed their turn';
+    return '<article class="move-entry turn-event"'+identity+'><strong>'+esc(name)+'</strong> '+text+'<p class="hint">Round '+entry.round+(entry.kind==='exchange'?' (replacement drawn)':entry.kind==='timeout'?' (cards and score kept)':' (cards kept)')+'</p></article>';
+  }
+  const [label,tone]=entry.verdict?(entry.decisionBy&&entry.verdict==='unresolved'?[entry.decisionBy==='none'?'AI review unavailable':'Unresolved','pending']:reviewResult(entry.verdict)):['Submitted','submitted'];
+  const name=state.players[entry.by]?.name||'Player',reason=briefReview(entry);
+  const source=entry.placedBy===undefined?'':' explained a card placed by '+esc(state.players[entry.placedBy].name);
+  const awarded=entry.pointsAwarded===undefined?'':'<p class="timeline-reason">'+esc(name)+' earned '+entry.pointsAwarded+' points.</p>';
+  const decision=entry.verdict?'<div class="ai-decision '+tone+'"><strong>'+label+(entry.decisionBy==='table'?' by table vote':tone==='pending'?'':' by AI')+'</strong>'+(reason?'<p class="timeline-reason">'+math(reason)+'</p>':'')+awarded+'</div>':'<p class="hint timeline-waiting" role="status">'+esc(entry.waiting)+'</p>';
+  const counts=entry.voteTotals;
+  const totals=counts?'<p class="hint">'+(counts.agree||0)+' Agree · '+(counts.disagree||0)+' Disagree · '+(counts.unsure||0)+' Unsure'+(counts.absent?' · '+counts.absent+' No vote':'')+'</p>':'';
+  const appeal=entry.appeal?'<p class="timeline-reason"><strong>'+esc(state.players[entry.appeal.by]?.name)+' appealed</strong> · '+math(entry.appeal.text)+'</p>':'';
+  const appealStatus=entry.appealStatus?'<p class="hint">'+esc(entry.appealStatus)+'</p>':'';
+  return '<article class="move-entry"'+identity+'><strong>'+esc(name)+(source||' submitted')+'</strong>'+(entry.card?'<p class="timeline-concepts">'+math(entry.card)+' with '+entry.neighbors.map(math).join(', ')+'</p>':'')+'<p class="timeline-answer">'+math(entry.submitted)+'</p>'+totals+(entry.votesHidden?'':publicReviews(entry))+appeal+decision+appealStatus+(entry.supportOutcome?'<p class="hint timeline-waiting">'+esc(entry.supportOutcome)+'</p>':'')+'</article>';
 }
 function practicePanel(lesson) {
   if(state.solo||!lesson.question)return '';
@@ -485,7 +491,7 @@ function game() {
   }
   if(state.options.coop)side.insertAdjacentHTML('afterbegin','<section class="panel"><h2>Team goal</h2><p>'+state.players.reduce((n,p)=>n+p.score,0)+' / '+state.options.target+' points</p></section>');
   if(state.appeals?.length){const a=state.appeals[0];side.insertAdjacentHTML('afterbegin','<section class="panel"><h2>Pending appeals ('+state.appeals.length+')'+'</h2><p>'+esc(state.players[a.by].name)+'<br>'+esc(DECK[a.id].name)+' with '+a.links.map(i=>esc(DECK[i].name)).join(', ')+'</p><blockquote>'+math(a.text)+'</blockquote>'+(a.ruling?'<p><strong>AI review</strong><br>'+math(a.ruling.reason)+'</p>':'')+(a.objections||[]).map(o=>'<p><strong>Objection</strong> '+math(o)+'</p>').join('')+'<p>'+a.total+' points under review. The host records the independent ruling.</p>'+appealControls(a)+'</section>');}
-  side.insertAdjacentHTML('afterbegin','<section class="panel timeline-panel"><h2>Move timeline</h2><div class="timeline-list history-list">'+timeline()+'</div></section>');
+  side.insertAdjacentHTML('afterbegin','<section class="panel timeline-panel"><h2>Move timeline</h2>'+timeline()+'</section>');
   if(recent){
     document.querySelectorAll('.boardcard').forEach(b=>{if([recent.id,...recent.links.map(k=>state.board[k])].includes(+b.dataset.id))b.classList.add('lit');});
   }
@@ -500,7 +506,10 @@ function game() {
 }
 function render() {
   const openPanels=[...app.querySelectorAll('details[data-panel][open]')].map(el=>el.dataset.panel);
-  const listScroll=app.querySelector('.timeline-list')?.scrollTop;
+  const history=$('#earlierMoves');
+  const listScroll=history?.scrollTop;
+  const anchor=listScroll>0?Array.from(history.children).find(entry=>entry.getBoundingClientRect().bottom>history.getBoundingClientRect().top):null;
+  const anchorOffset=anchor?anchor.getBoundingClientRect().top-history.getBoundingClientRect().top:0;
   const handScroll=app.querySelector('.hand')?.scrollLeft;
   const prev=document.activeElement,focusId=prev?.id;
   let start,end;try{start=prev.selectionStart;end=prev.selectionEnd;}catch{}
@@ -508,7 +517,12 @@ function render() {
   $('#playnav').classList.toggle('on',page==='play');$('#decknav').classList.toggle('on',page==='library');
   if(page==='cheatsheet')cheatSheet();else if(page==='library')library();else if(!state)home();else if(state.phase==='lobby')lobby();else if(state.phase==='opening')openingScreen();else game();
   for(const id of openPanels)app.querySelector('[data-panel="'+id+'"]')?.setAttribute('open','');
-  if(app.querySelector('.timeline-list')&&listScroll!=null)app.querySelector('.timeline-list').scrollTop=listScroll;
+  const updatedHistory=$('#earlierMoves');
+  if(updatedHistory&&listScroll!=null){
+    updatedHistory.scrollTop=listScroll;
+    const matchingEntry=anchor&&Array.from(updatedHistory.children).find(entry=>entry.dataset.entryId===anchor.dataset.entryId);
+    if(matchingEntry)updatedHistory.scrollTop+=matchingEntry.getBoundingClientRect().top-updatedHistory.getBoundingClientRect().top-anchorOffset;
+  }
   if(app.querySelector('.hand')&&handScroll!=null)app.querySelector('.hand').scrollLeft=handScroll;
   document.body.classList.toggle('playing',page==='play'&&!!state&&state.phase!=='lobby');
   if(focusId&&app.contains(document.getElementById(focusId))){const el=document.getElementById(focusId);el.focus({preventScroll:true});if(start!=null)try{el.setSelectionRange(start,end);}catch{}}
