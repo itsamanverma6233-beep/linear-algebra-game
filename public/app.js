@@ -196,6 +196,7 @@ function home() {
   <div class="homegrid">
     <section class="panel lobbyform" aria-labelledby="lobbyTitle">
       <div class="sectionheading"><span class="sectionicon">${icon('players',23)}</span><h2 id="lobbyTitle">Game lobby</h2></div>
+      <p class="lobby-guide">New to Linear Links? ${btn('openGuide','Read the rulebook','lobby-guide-link')} to see how to connect cards, explain your moves, and earn points.</p>
       <div class="tabs" role="group" aria-label="Room action">${[['solo','Solo with AI','person'],['create','Create a room','plus'],['join','Join a room','join']].map(([value,label,symbol])=>btn(value+'Tab',(symbol?icon(symbol,16)+' ':'')+label,mode===value?'selected':'','aria-pressed="'+(mode===value)+'"')).join('')}</div>
       <form id="entry">
         <label>Your name<span class="fieldwrap lobby-name-field">${icon('person')}<input id="name" autocomplete="off" placeholder="Enter your name" maxlength="24" required value="${esc(name)}"></span></label>
@@ -709,6 +710,7 @@ document.addEventListener('click',async e=>{
   const action=b.dataset.action,id=Number(b.dataset.id);
   switch(action) {
     case 'close':dialog.close();return;
+    case 'openGuide':guide();return;
     case 'guideSection':{
       const chapter=$('#guide-'+b.dataset.chapter);
       chapter.querySelector('h3').focus({preventScroll:true});
