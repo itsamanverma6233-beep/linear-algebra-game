@@ -192,11 +192,12 @@ function home() {
   app.innerHTML=`<section class="hero preview-hero"><div class="heroGrid"></div><div class="herocopy"><span class="heroTag">${icon('globe',14)} Solo & multiplayer</span><h1>Linear Algebra<br><em>Card Game</em></h1><p>Build a grid of concepts, explain how they connect, and earn points.</p><div class="heroStats"><span>${icon('players',17)} 1–6 players</span><i></i><span>${icon('cards',17)} 193 cards</span><i></i><span>${icon('grid',16)} 8 modules</span></div></div><section class="home-preview" aria-label="Interactive card preview">${tableEtching()}
     <div id="previewContent"></div><div class="preview-controls">
       <div class="preview-paging">${btn('previewPrev','‹','preview-control preview-arrow','aria-label="Previous sample card"')}<span id="previewPosition" aria-live="polite"></span>${btn('previewNext','›','preview-control preview-arrow','aria-label="Next sample card"')}</div>
-    </div></section></section>
+    </div></section>
+    ${btn('openGuide',icon('book',14)+' How to play','preview-control hero-guide')}
+  </section>
   <div class="homegrid">
     <section class="panel lobbyform" aria-labelledby="lobbyTitle">
       <div class="sectionheading"><span class="sectionicon">${icon('players',23)}</span><h2 id="lobbyTitle">Game lobby</h2></div>
-      <p class="lobby-guide">New to Linear Links? ${btn('openGuide','Read the rulebook','lobby-guide-link')} to see how to connect cards, explain your moves, and earn points.</p>
       <div class="tabs" role="group" aria-label="Room action">${[['solo','Solo with AI','person'],['create','Create a room','plus'],['join','Join a room','join']].map(([value,label,symbol])=>btn(value+'Tab',(symbol?icon(symbol,16)+' ':'')+label,mode===value?'selected':'','aria-pressed="'+(mode===value)+'"')).join('')}</div>
       <form id="entry">
         <label>Your name<span class="fieldwrap lobby-name-field">${icon('person')}<input id="name" autocomplete="off" placeholder="Enter your name" maxlength="24" required value="${esc(name)}"></span></label>

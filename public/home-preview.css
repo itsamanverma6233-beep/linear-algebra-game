@@ -76,24 +76,29 @@
 .preview-arrow { width: 44px; padding: 0; font-size: 1.45rem; }
 #previewPosition { font: .75rem ui-monospace, monospace; white-space: nowrap; }
 .lobby-name-field { display: block; }
-.lobby-guide {
-  margin-top: 10px;
-  color: var(--muted);
-  font-size: .9rem;
-  line-height: 1.5;
+.hero-guide {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  translate: -50% 0;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 38px;
+  white-space: nowrap;
 }
-.lobby-guide-link {
-  min-height: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--deep);
-  font-weight: 700;
-  text-decoration: underline;
-  text-underline-offset: .15em;
+@media (max-width: 900px) {
+  .hero-guide {
+    position: relative;
+    bottom: auto;
+    left: auto;
+    translate: none;
+    justify-self: center;
+    margin-bottom: 12px;
+  }
 }
-.lobby-guide-link:hover { color: var(--purple); }
-.lobby-guide + .tabs { margin-top: 14px; }
 .card-anatomy {
   display: grid;
   grid-template-columns: minmax(84px, .85fr) minmax(0, 1.35fr);
