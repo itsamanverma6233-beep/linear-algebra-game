@@ -57,23 +57,18 @@ new ResizeObserver(()=>document.documentElement.style.setProperty('--header-heig
 $('#rules').innerHTML=icon('book')+' Rulebook';$('#rules').onclick=guide;$('#credits').onclick=credits;
 $('#cheatnav').onclick=()=>{page='cheatsheet';render();};
 $('#playnav').onclick=()=>{page='play';render();};$('#decknav').onclick=()=>{page='library';lib=-1;search='';render();};
-// Each preview combines three different ways the deck presents a topic.
-const previewSets=[
-  ['M1-055','M6-167','M3-082'],
-  ['M0-008','M6-160','M2-075'],
-  ['M5-149','M4-135','M4-119'],
-  ['M2-071','M2-072','M7-188'],
-  ['M1-031','M4-124','M4-126'],
-  ['M5-137','M5-153','M7-187'],
-  ['M1-058','M1-049','M1-033'],
-  ['M6-164','M6-166','M7-186']
-].map(set=>set.map(code=>DECK.findIndex(card=>card.code===code)));
+// The preview loops through one card per module in a fixed order.
+const previewCards=['M6-167','M3-082','M0-008','M5-146','M4-124','M2-071','M7-185','M1-055']
+  .map(code=>DECK.findIndex(card=>card.code===code));
 let previewIndex=0,lobbyDifficulty='beginner';
 const anatomyCard=DECK.findIndex(card=>card.name==='Basis');
 
 function previewContent() {
   const positions=['preview-left','preview-front','preview-right'];
-  const cards=previewSets[previewIndex].map((id,i)=>previewCard(id,positions[i]));
+  const cards=[-1,0,1].map((offset,i)=>{
+    const index=(previewIndex+offset+previewCards.length)%previewCards.length;
+    return previewCard(previewCards[index],positions[i]);
+  });
   return '<div class="preview-fan">'+cards.join('')+'</div>';
 }
 
@@ -83,7 +78,7 @@ function previewCard(id,position='') {
 
 function syncPreview() {
   $('#previewContent').innerHTML=previewContent();
-  $('#previewPosition').textContent=(previewIndex+1)+' / '+previewSets.length;
+  $('#previewPosition').textContent=(previewIndex+1)+' / '+previewCards.length;
 }
 
 function cardAnatomy() {
@@ -658,7 +653,7 @@ document.addEventListener('click',async e=>{
       page='play';render();$('#deckOverview')?.focus();return;
     case 'inspect':inspect(id);return;
     case 'previewPrev':case 'previewNext':
-      previewIndex=(previewIndex+(action==='previewPrev'?-1:1)+previewSets.length)%previewSets.length;
+      previewIndex=(previewIndex+(action==='previewPrev'?-1:1)+previewCards.length)%previewCards.length;
       syncPreview();return;
     case 'invite':await invite();return;
     case 'copyInvite':await copyInvite();return;
