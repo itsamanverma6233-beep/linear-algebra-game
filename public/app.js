@@ -28,7 +28,6 @@ let cheatQuery='',cheatModule=-1;
 let name='',selected=null,cell=null,exchanging=false,explanation='',chosenLinks=null,reviewLinks=null,chat='',opts=null,reviewDraft='',responseType='',lastUpdate='',boardPosition=null;
 function getSaved(k) {try{return localStorage.getItem('vt:'+k)||'';}catch{return '';}}
 function save(k,v) {try{localStorage.setItem('vt:'+k,v);}catch{}}
-name=getSaved('name');
 const rng=n=>Array.from(crypto.getRandomValues(new Uint8Array(n)));
 const makeToken=()=>rng(24).map(n=>n.toString(16).padStart(2,'0')).join('');
 function notify(text) {$('#notice').textContent=text;$('#notice').classList.add('visible');clearTimeout(lastNotice);lastNotice=setTimeout(()=>$('#notice').classList.remove('visible'),4700);}
@@ -119,7 +118,7 @@ function home() {
       <div class="sectionheading"><span class="sectionicon">${icon('players',23)}</span><h2 id="lobbyTitle">Game lobby</h2></div>
       <div class="tabs" role="group" aria-label="Room action">${[['solo','Solo with AI','person'],['create','Create a room','plus'],['join','Join a room','join']].map(([value,label,symbol])=>btn(value+'Tab',(symbol?icon(symbol,16)+' ':'')+label,mode===value?'selected':'','aria-pressed="'+(mode===value)+'"')).join('')}</div>
       <form id="entry">
-        <label>Your name<span class="fieldwrap lobby-name-field">${icon('person')}<input id="name" autocomplete="nickname" placeholder="Enter your name" maxlength="24" required value="${esc(name)}"></span></label>
+        <label>Your name<span class="fieldwrap lobby-name-field">${icon('person')}<input id="name" autocomplete="off" placeholder="Enter your name" maxlength="24" required value="${esc(name)}"></span></label>
         ${mode==='join'?'<label>Room code<input id="roomCode" autocapitalize="characters" maxlength="6" placeholder="Six-character code" required value="'+esc(code)+'"></label>':''}
         ${mode==='solo'?'<label>Difficulty<select id="difficulty"><option value="beginner">Beginner (easier cards, 5 hints)</option><option value="intermediate">Intermediate (4 modules, 3 hints)</option><option value="advanced">Advanced (all 8 modules, 2 hints)</option></select></label>':''}
         <button class="primary full">${icon(mode==='solo'?'person':mode==='create'?'plus':'join',17)} ${mode==='solo'?'Start solo match':mode==='create'?'Create room':'Join room'}</button>
