@@ -31,22 +31,102 @@ function save(k,v) {try{localStorage.setItem('vt:'+k,v);}catch{}}
 const rng=n=>Array.from(crypto.getRandomValues(new Uint8Array(n)));
 const makeToken=()=>rng(24).map(n=>n.toString(16).padStart(2,'0')).join('');
 function notify(text) {$('#notice').textContent=text;$('#notice').classList.add('visible');clearTimeout(lastNotice);lastNotice=setTimeout(()=>$('#notice').classList.remove('visible'),4700);}
-function modal(title,html) {
-  $('#dialogBody').innerHTML='<div class="modalhead"><h2>'+esc(title)+'</h2>'+btn('close',icon('close'),'iconbtn','aria-label="Close"')+'</div>'+html;
+function modal(title,html,variant='') {
+  dialog.classList.toggle('rulebook-dialog',variant==='rulebook');
+  dialog.setAttribute('aria-labelledby','dialogTitle');
+  $('#dialogBody').innerHTML='<div class="modalhead"><h2 id="dialogTitle" tabindex="-1">'+esc(title)+'</h2>'+btn('close',icon('close'),'iconbtn','aria-label="Close"')+'</div>'+html;
   if(!dialog.open)dialog.showModal();
+  dialog.scrollTop=0;
 }
 function guide() {
-  modal('How to play', `<div class="play-guide">
-    <p class="guide-intro">Connect a card from your hand to an idea on the board. Explain the mathematics in your own words and earn points for an accepted move.</p>
-    <section class="guide-section"><h3>Set up your table</h3><p>Practise solo with the AI tutor, or invite 2–6 players. In multiplayer, the host chooses the deck modules, connection mode and target score. The host takes the first turn. Each player gets six private cards.</p><p>Playing as teams? Join once per team under a team name. Teammates share a device, a hand and one vote.</p></section>
-    <section class="guide-section"><h3>Your turn</h3><p>You have <strong>two minutes</strong> in multiplayer. Pick a card from your hand, tap an empty space touching the grid horizontally or vertically, and explain how it connects to the highlighted cards.</p>
-    <dl class="guide-modes"><dt>Strict</dt><dd>Explain every card along each unbroken line through your space.</dd><dt>Adjacent</dt><dd>Explain only the cards immediately beside your space.</dd><dt>Flexible</dt><dd>Select which neighboring connections you want to claim.</dd></dl></section>
-    <section class="guide-example"><h3>A turn you could play</h3><div class="guide-card-pair">${['Square Matrix','Identity Matrix'].map((name,i)=>'<figure>'+cardImg(DECK.findIndex(c=>c.name===name))+'<figcaption>'+(i?'Play from your hand':'On the board')+'</figcaption></figure>').join('')}</div><blockquote>“An identity matrix is square because it has the same number of rows and columns.”</blockquote></section>
-    <section class="guide-section"><h3>If you’re stuck</h3><p>Use a hint for one point, or choose <strong>Exchange card and pass</strong> to swap one card for a random replacement and end your turn. If time runs out, you keep your hand and score.</p></section>
-    <section class="guide-section"><h3>How the table decides</h3><p>The other players have <strong>45 seconds</strong> to vote privately. Choose <b>Agree</b> if the explanation works, <b>Disagree</b> with a mathematical reason, or <b>Unsure</b> if you can’t judge it. The Move Timeline reveals the reviews together.</p><p>If at least half the reviewers are unsure or silent, or Agree and Disagree are tied, AI checks the submitted explanation and objections. Otherwise, the side with more votes decides.</p><p><b>Appeals.</b> A reviewer who disagreed can appeal an acceptance using their objection. The presenter can appeal a rejection. Each player gets one appeal per match and has 20 seconds to submit it. If AI cannot settle the appeal, the table decision stands. If there was no table decision, the card returns without points.</p></section>
-    <section class="guide-section"><h3>Optional rules for multiplayer</h3><div class="guide-option"><h4>Supporter</h4><p>After a rejection, the next player can explain the same placement. If accepted, they earn its points and still get their own turn.</p></div><div class="guide-option"><h4>Pick the Opener</h4><p>After the deal, everyone has the same 20 seconds to select any of three starting cards they could connect to. The most selected card opens the grid. If leaders tie, the earliest submitted ballot containing a leader wins the tie. If that ballot contains several tied cards, its first selected leader wins. With no picks, the game draws an opener. Then the turn clock starts.</p></div></section>
-    <section class="guide-section"><h3>Score the move and finish the game</h3><p>An accepted card stays on the board. Its score combines the placed and connected cards’ values with the touching edge bonuses or penalties. You can preview the points before submitting and read a worked example in <b>Learn from this connection</b>.</p><p>When someone reaches the target of <strong>20, 30 or 40 points</strong>, finish the round. The highest score wins. Among tied leaders, the first to reach the target wins. If all hands empty first, the highest score wins.</p></section>
-  </div>`);
+  const chapters=[
+    ['start','Quick start'],['turn','Your turn'],['review','Review'],
+    ['score','Scoring'],['solo','Solo play'],['options','Room options']
+  ];
+  const exampleCards=['Square Matrix','Identity Matrix'].map(name=>DECK.findIndex(card=>card.name===name));
+  const chapterLinks=chapters.map(([id,title])=>
+    btn('guideSection',esc(title),'guide-link','data-chapter="'+id+'"')).join('');
+  modal('Rulebook', `<div class="play-guide">
+    <nav class="guide-nav" aria-label="Rulebook sections">${chapterLinks}</nav>
+    <div class="guide-content" id="guideContent">
+      <section class="guide-section" id="guide-start">
+        <h3 tabindex="-1">Quick start</h3>
+        <p class="guide-lead">Build a shared grid of linear algebra ideas. Play a card, explain how it connects, and earn points for accepted moves.</p>
+        <div class="guide-start">
+          <ol class="guide-steps">
+            <li><strong>Start a match</strong><span>Choose <b>Solo with AI</b>, or create a room and send the invite link or room code to your group. Multiplayer seats 2–6 players or teams.</span></li>
+            <li><strong>Place a card</strong><span>Choose a card from your hand, then an empty space directly above, below, or beside a card on the board.</span></li>
+            <li><strong>Explain the link</strong><span>Write how the highlighted ideas relate. Submit your explanation for review.</span></li>
+          </ol>
+          <div class="guide-example">
+            <h4>An example move</h4>
+            <div class="guide-card-pair">
+              ${exampleCards.map((id,i)=>'<figure>'+cardImg(id)+'<figcaption>'+(i?'Your card':'On the grid')+'</figcaption></figure>').join('')}
+            </div>
+            <blockquote>An identity matrix is square because it has the same number of rows and columns.</blockquote>
+            <p>Place Identity Matrix directly below Square Matrix to use the <strong>+3 top edge</strong>.</p>
+          </div>
+        </div>
+      </section>
+      <section class="guide-section" id="guide-turn">
+        <h3 tabindex="-1">Your turn</h3>
+        <p>You start with six private cards. In multiplayer, you have <strong>2 minutes</strong> to submit a move or exchange a card. The turn clock pauses for review. If time runs out, you keep your hand and score and play moves to the next seat.</p>
+        <dl class="guide-rules">
+          <div><dt>Strict</dt><dd>Explain every card in each unbroken line extending from your placement.</dd></div>
+          <div><dt>Adjacent</dt><dd>Explain every card immediately touching your placement.</dd></div>
+          <div><dt>Flexible</dt><dd>Select one or more touching cards and explain each selected connection.</dd></div>
+        </dl>
+        <p><strong>Stuck?</strong> Get a hint for 1 point when hints are available, or exchange one card for a random replacement and end your turn. Your hand shows how many hints you have left.</p>
+      </section>
+      <section class="guide-section" id="guide-review">
+        <h3 tabindex="-1">How moves are reviewed</h3>
+        <p>In multiplayer, the other players have <strong>45 seconds</strong> to review privately. The Move Timeline shows the votes once they close.</p>
+        <dl class="guide-rules guide-votes">
+          <div><dt>Agree</dt><dd>The explanation makes a valid connection.</dd></div>
+          <div><dt>Disagree</dt><dd>Give a mathematical reason or counterexample.</dd></div>
+          <div><dt>Unsure</dt><dd>You need another judgment.</dd></div>
+        </dl>
+        <p>Agree or Disagree wins by majority among those who took a side. The AI reviews tied votes and cases where at least half the reviewers are unsure or did not vote. It checks the actual cards, explanation, and objections, then accepts or rejects the move with a reason.</p>
+        <details class="guide-details"><summary>Appeals and AI availability</summary>
+          <p>Each player has one appeal per match and <strong>20 seconds</strong> to submit it. The presenter can appeal a rejection. A reviewer who voted Disagree can appeal an acceptance. Include a specific mathematical reason.</p>
+          <p>If AI review is unavailable, an existing table decision stands. If the table reached no decision, the card returns to the player’s hand without points.</p>
+        </details>
+      </section>
+      <section class="guide-section" id="guide-score">
+        <h3 tabindex="-1">Scoring and winning</h3>
+        <p>An accepted card stays on the grid. You score its point value plus the values of the cards you connected to. The pips on the edges of the card you played adjust the score for the edges touching those connections.</p>
+        <dl class="guide-rules guide-score">
+          <div><dt>1</dt><dd>Identity Matrix</dd></div>
+          <div><dt>+1</dt><dd>Square Matrix</dd></div>
+          <div><dt>+3</dt><dd>Three filled pips</dd></div>
+          <div><dt>= 5</dt><dd>Points on acceptance</dd></div>
+        </dl>
+        <p>A filled pip adds 1 point and an open pip subtracts 1. Check <strong>possible points</strong> before submitting. A rejected card returns to your hand and earns zero points.</p>
+        <p>When someone reaches <strong>20, 30, or 40 points</strong>, finish the round so each seat gets the same number of turns. The highest score wins. Among tied leaders, the first to reach the target wins. If all hands empty first, the highest score wins.</p>
+        <p><strong>After the move:</strong> The Move Timeline keeps the latest move above earlier plays. <strong>Learn from this connection</strong> shows accepted moves and their worked examples when available.</p>
+      </section>
+      <section class="guide-section" id="guide-solo">
+        <h3 tabindex="-1">Solo play with the AI tutor</h3>
+        <p>Choose a difficulty in the lobby. You and the tutor take turns on the same board. The tutor reviews your explanations. If a revision is offered, you can clarify your answer or withdraw the card.</p>
+        <p>When the tutor plays a card, <strong>Accept</strong> a valid explanation or <strong>Decline</strong> and give a mathematical objection for AI review. Open <strong>Ask your AI tutor</strong> to ask about a concept or request an example.</p>
+        <dl class="guide-rules">
+          <div><dt>Beginner</dt><dd>Easier cards from Foundations and Linear systems. Adjacent mode, 5 hints.</dd></div>
+          <div><dt>Intermediate</dt><dd>First four modules. Adjacent mode, 3 hints.</dd></div>
+          <div><dt>Advanced</dt><dd>All eight modules. Strict mode, 2 hints.</dd></div>
+        </dl>
+      </section>
+      <section class="guide-section" id="guide-options">
+        <h3 tabindex="-1">Multiplayer room options</h3>
+        <p>The host chooses the modules, connection mode, and point target before dealing, then takes the first turn. The game draws a starting card unless Pick the Opener is enabled. To play in teams, join once per team. Teammates share a hand and a vote.</p>
+        <dl class="guide-rules">
+          <div><dt>Supporter</dt><dd>After a rejection, the next player can explain the same placement. If accepted, the supporter earns the points and still gets their own turn.</dd></div>
+          <div><dt>Pick the Opener</dt><dd>Players have 20 seconds to pick from three starting cards. The most selected card opens the board. Ties go to the earliest ballot that picked a tied card, in that ballot’s selection order. If nobody votes, the game picks at random.</dd></div>
+        </dl>
+        <div class="guide-end"><a href="./LinearAlgebraGame.pdf">Printable cards and original rules (PDF)</a>${btn('close','Back to game','primary')}</div>
+      </section>
+    </div>
+  </div>`, 'rulebook');
+  $('#dialogTitle').focus();
 }
 function credits() {
   modal('Credits & license','<div class="prose"><p>The <i>Linear Algebra Card Game</i> was designed by Martijn Boussé, Monica Salvioli, Philippe Dreesen, Max Sondag, Marieke Musegaas and Ralf Peeters at Maastricht University. Original graphic design and artwork by Henrique Athayde.</p><p>Linear Links adapts the 2026 print game for online play. The original cards, rules and this adaptation are shared under <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener">CC BY-NC-SA 4.0</a>.</p><p><a href="https://www.linearalgebragame.eu/" target="_blank" rel="noopener">Original game website</a></p></div>');
@@ -629,6 +709,13 @@ document.addEventListener('click',async e=>{
   const action=b.dataset.action,id=Number(b.dataset.id);
   switch(action) {
     case 'close':dialog.close();return;
+    case 'guideSection':{
+      const chapter=$('#guide-'+b.dataset.chapter);
+      chapter.querySelector('h3').focus({preventScroll:true});
+      const content=$('#guideContent');
+      content.scrollTop+=chapter.getBoundingClientRect().top-content.getBoundingClientRect().top-16;
+      return;
+    }
     case 'practice':case 'revealPractice':case 'retryLesson':await move({type:action,lessonId:b.dataset.lesson,text:practiceDrafts[b.dataset.lesson]??state.learning.find(l=>l.uid===b.dataset.lesson)?.attempt?.text??''});return;
     case 'skipReviewer':case 'skipTurn':
       skipRequest={type:action,player:Number(b.dataset.player)};render();$('#confirmSkip')?.focus();return;

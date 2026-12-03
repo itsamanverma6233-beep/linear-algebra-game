@@ -133,24 +133,103 @@ dialog{border:1px solid var(--border);border-radius:16px;color:var(--ink);paddin
 .score-strip{top:var(--header-height,70px)}
 html{scroll-padding-top:calc(var(--header-height,70px) + 10px)}
 .lobby-review-note{margin:10px 0 14px}
-.play-guide{color:var(--ink);line-height:1.5}
-.guide-intro{margin:8px 0 16px;color:var(--muted)}
-.play-guide h3{font-size:1rem;margin:0}
-.play-guide p{margin:5px 0 8px}
-.guide-example{margin:16px 0;background:#edf6f1;border:1px solid #cbdfd3;border-radius:10px;padding:14px 16px}
-.guide-example b{font-size:.85rem;color:#345b48;margin-right:4px}
-.guide-example blockquote{margin:8px 0 0;color:#244738}
-
-
-.play-guide .guide-intro{font-size:1.06rem;color:#453858;background:#f4f1fa;border-radius:10px;padding:14px 16px;margin:10px 0 18px}
-.guide-section{padding:15px 0;border-top:1px solid var(--border)}
-.guide-section h3{font-size:1.12rem;color:#392c54;margin:0 0 8px}
-.guide-section p{line-height:1.6}
-.guide-modes{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 14px;margin:12px 0 0}
-.guide-modes dt,.guide-option h4{font-weight:650;color:#453858}
-.guide-modes dd{margin:0}
-.guide-option{padding:4px 0 4px 12px;border-left:3px solid #c7badf;margin-top:12px}
-.guide-option h4{font-size:1rem;margin:0}
+dialog.rulebook-dialog {
+  box-sizing: border-box;
+  width: min(940px, calc(100% - 32px));
+  max-width: none;
+  height: min(790px, 90dvh);
+  max-height: none;
+  padding: 0;
+  overflow: hidden;
+}
+.rulebook-dialog #dialogBody {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100%;
+}
+.rulebook-dialog .modalhead {
+  margin: 0;
+  padding: 18px 24px;
+  background: #fff;
+  border-bottom: 1px solid var(--border);
+}
+.rulebook-dialog .modalhead h2 { font-size: 1.65rem; }
+.rulebook-dialog .iconbtn { width: 44px; min-height: 44px; background: var(--soft); }
+.play-guide { display: grid; grid-template-columns: 158px minmax(0, 1fr); min-height: 0; }
+.guide-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 18px 12px;
+  background: #f8f6fc;
+  border-right: 1px solid var(--border);
+}
+.guide-nav .guide-link {
+  min-height: 40px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  text-align: left;
+  color: #4f426d;
+}
+.guide-nav .guide-link:is(:hover, :focus-visible) { background: #eee7fa; color: var(--deep); }
+.guide-content {
+  min-width: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  padding: clamp(16px, 3vw, 32px);
+  color: var(--muted);
+  line-height: 1.55;
+}
+.guide-section + .guide-section { margin-top: 24px; padding-top: 24px; border-top: 1px solid var(--border); }
+.guide-section h3 { color: var(--ink); font-size: 1.26rem; margin-bottom: 8px; }
+.guide-section p + p { margin-top: 8px; }
+.guide-section .guide-lead { color: var(--ink); font-size: 1.05rem; max-width: 58ch; }
+.guide-start { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; margin-top: 16px; }
+.guide-steps { counter-reset: rule-step; display: grid; align-content: start; gap: 13px; list-style: none; margin: 0; padding: 3px 0; }
+.guide-steps li { position: relative; min-width: 0; padding-left: 35px; counter-increment: rule-step; font-size: .94rem; }
+.guide-steps li::before {
+  content: counter(rule-step);
+  position: absolute;
+  top: 1px;
+  left: 0;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #eee7fa;
+  color: var(--deep);
+  font-size: .8rem;
+  font-weight: 750;
+}
+.guide-steps strong { display: block; color: var(--ink); }
+.guide-example { background: #f3effa; border: 1px solid #e4dbf2; border-radius: 14px; padding: 14px; }
+.guide-example h4 { color: var(--ink); margin: 0; }
+.guide-example blockquote { margin: 8px 0; color: #453858; background: #fff; border-color: #a897c3; }
+.guide-example p { font-size: .875rem; }
+.guide-rules { display: grid; gap: 8px; margin: 12px 0; }
+.guide-rules > div { padding: 9px 12px; border: 1px solid #eae5f1; border-radius: 9px; background: #faf8fd; }
+.guide-rules dt { color: var(--ink); font-weight: 750; }
+.guide-rules dd { margin: 0; }
+.guide-votes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.guide-score { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.guide-score dd { font-size: .875rem; }
+.guide-score dt { font-size: 1.1rem; }
+.guide-score > div:last-child { background: #ede7fa; border-color: #dfd2f3; }
+.guide-details { margin-top: 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 9px; }
+.guide-details summary { min-height: 32px; display: list-item; align-content: center; font-weight: 700; color: var(--deep); cursor: pointer; }
+.guide-details p { margin-top: 6px; }
+.guide-end { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-top: 18px; }
+@media (max-width: 650px) {
+  dialog.rulebook-dialog { width: calc(100% - 20px); height: 92dvh; }
+  .rulebook-dialog .modalhead { padding: 10px 16px; }
+  .play-guide { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .guide-nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-right: 0; border-bottom: 1px solid var(--border); padding: 6px 10px; }
+  .guide-nav .guide-link { min-height: 38px; padding: 4px; text-align: center; font-size: .83rem; }
+  .guide-start, .guide-votes { grid-template-columns: 1fr; }
+  .guide-score { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 
 .visual-ballot{grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(5px,2vw,18px);max-width:760px}
 .visual-ballot>label{position:relative;display:grid;align-content:start;text-align:center;cursor:pointer;padding:6px;border:2px solid var(--border);gap:6px}
@@ -158,9 +237,9 @@ html{scroll-padding-top:calc(var(--header-height,70px) + 10px)}
 .visual-ballot>label:has(:checked){border-color:var(--purple);background:#ece6f7}
 .visual-ballot input{position:absolute;right:5px;top:5px;width:20px;height:20px}
 .visual-ballot span{overflow-wrap:anywhere;font-size:.85rem}
-.guide-card-pair{display:flex;gap:14px;margin:14px 0}
-.guide-card-pair figure{margin:0;width:min(40%,144px)}
-.guide-card-pair figcaption{font-size:.84rem;margin-top:4px;color:#345b48}
+.guide-card-pair{display:flex;justify-content:center;gap:12px;margin:10px 0}
+.guide-card-pair figure{margin:0;width:min(46%,100px)}
+.guide-card-pair figcaption{font-size:.8rem;margin-top:4px;text-align:center;color:#53456c}
 
 .primary:enabled:hover{background:var(--deep)}
 .secondary:enabled:hover{background:#f2edf8;border-color:#bdacd7}
