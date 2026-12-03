@@ -57,8 +57,9 @@ new ResizeObserver(()=>document.documentElement.style.setProperty('--header-heig
 $('#rules').innerHTML=icon('book')+' Rulebook';$('#rules').onclick=guide;$('#credits').onclick=credits;
 $('#cheatnav').onclick=()=>{page='cheatsheet';render();};
 $('#playnav').onclick=()=>{page='play';render();};$('#decknav').onclick=()=>{page='library';lib=-1;search='';render();};
-const previewCards=['Basis','Matrix','Shear Transformation','Span','Projection Matrix','Determinant','Eigenvector','Vector']
-  .map(title=>DECK.findIndex(card=>card.name===title));
+// Start with a theorem between an equation and a numeric matrix.
+const previewCards=['M6-167','M3-082','M0-008','M2-071','M4-124','M5-137','M7-185','M1-055']
+  .map(code=>DECK.findIndex(card=>card.code===code));
 let previewIndex=0,lobbyDifficulty='beginner';
 const anatomyCard=DECK.findIndex(card=>card.name==='Basis');
 
