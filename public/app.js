@@ -313,7 +313,9 @@ function placement() {
   if(!cell||selected===null||exchanging||state.phase!=='play'||state.turn!==state.me)return '';
   const [x,y]=cell.split(',').map(Number),links=connected(state.board,x,y,state.options.mode);
   chosenLinks??=links.map(l=>l.pos);
-  return '<section class="panel placement-panel"><h2>Explain your connection</h2><p class="subtext"><b>'+esc(DECK[selected].name)+'</b> connects to</p>'+linkList(links,state.options.mode==='flexible'?'chosen':'',chosenLinks)+'<label>Your explanation<textarea id="explain" maxlength="1200" placeholder="State one valid link to each connected card…">'+esc(explanation)+'</textarea></label><div class="actions">'+btn('play','Submit for review','primary')+'<span class="hint">'+points(selected,links.filter(l=>chosenLinks.includes(l.pos)))+' possible points</span></div></section>';
+  const linkCount=links.filter(l=>chosenLinks.includes(l.pos)).length;
+  const guidance=linkCount===1?'A short definition, example, or implication in your own words is enough.':linkCount>1?'Explain each of the '+linkCount+' selected links in your own words.':'Select at least one connection.';
+  return '<section class="panel placement-panel"><h2>Explain your connection</h2><p class="subtext"><b>'+esc(DECK[selected].name)+'</b> connects to</p>'+linkList(links,state.options.mode==='flexible'?'chosen':'',chosenLinks)+'<label>Your explanation<textarea id="explain" maxlength="1200" placeholder="How do the cards connect?" aria-describedby="connection-guidance">'+esc(explanation)+'</textarea></label><p class="hint" id="connection-guidance">'+guidance+'</p><div class="actions">'+btn('play','Submit for review','primary',linkCount?'':'disabled')+'<span class="hint">'+points(selected,links.filter(l=>chosenLinks.includes(l.pos)))+' possible points</span></div></section>';
 }
 function linkList(links,which,chosen) {
   return '<div class="links">'+links.map(l=>which?'<label><input type="checkbox" data-links="'+which+'" value="'+l.pos+'" '+(chosen.includes(l.pos)?'checked':'')+'>'+esc(DECK[l.id].name)+'</label>':'<span>'+esc(DECK[l.id].name)+'</span>').join('')+'</div>';
@@ -351,10 +353,17 @@ function showInlineError(id,message){
   if(field)field.textContent=message;
   else notify(message);
 }
+function connectionFeedback(connections,neighbors) {
+  if(!connections?.length)return '';
+  const labels={supported:'Valid',missing:'Missing link',false:'False claim',uncertain:'Could not verify'};
+  return '<ul class="public-reviews">'+connections.slice().sort((a,b)=>a.index-b.index).map(link=>
+    '<li class="review-choice"><b>'+math(neighbors[link.index]??'Connection')+'</b><span class="review-label">'+esc(labels[link.status]??'Reviewed')+'</span><div>'+math(link.reason)+'</div></li>'
+  ).join('')+'</ul>';
+}
 function peerReviewPanel(p) {
   const presenter=p.supportOffer?.text?p.supportOffer.by:p.challenge?.by??state.turn;
   const voted=Object.hasOwn(p.votes,state.me),canVote=state.me!==presenter&&!voted;
-  const heading={voting:'Review the connection',appeal:'Table decision pending',checking:'AI is checking this connection'}[p.stage];
+  const heading={voting:'Review the connection',appeal:'Table decision pending',checking:'AI is checking this connection',clarify:'Move incomplete',retry:'AI review interrupted'}[p.stage];
   const explanation=p.supportOffer?.text??p.challenge?.text??p.explanation;
   let controls='';
   if(p.stage==='voting'){
@@ -365,6 +374,14 @@ function peerReviewPanel(p) {
   }else if(p.stage==='appeal'){
     controls='<p>'+esc(p.tableRuling.verdict==='verified'?'The table voted to accept.':'The table voted to reject.')+' The result becomes final when the appeal window closes.</p>'+
       (p.canAppeal?(responseType==='appealMove'?reviewEditor('appealMove'):btn('appealMove',p.votes[state.me]?.choice==='disagree'?'Appeal with my objection':'Appeal the decision','primary')):'');
+  }else if(p.stage==='clarify'){
+    controls=connectionFeedback(p.ruling.connections,p.links.map(l=>DECK[l.id].name))+
+      (state.me===presenter?'<p class="hint">Add the missing link once before the timer ends.</p>'+
+      (responseType==='revise'?reviewEditor('revise'):btn('revise','Clarify my explanation','primary'))+btn('closeAIReview','Continue without points','textbtn'):
+      '<p class="hint">The presenter can clarify the missing connection.</p>');
+  }else if(p.stage==='retry'){
+    controls='<p class="hint">The referee couldn’t finish checking this move. '+(state.me===presenter?'You can retry once or continue without points.':'Waiting for the presenter.')+'</p>'+
+      (state.me===presenter?'<div class="actions">'+btn('retryPeerAI','Retry AI review','primary')+btn('closeAIReview','Continue without points','textbtn')+'</div>':'');
   }else controls='<p role="status">'+esc(p.aiTrigger)+'. The result will appear in the Move Timeline.</p>';
   return '<section class="panel review-panel peer-panel" data-stage="'+esc(p.stage)+'"><div class="sectionheading"><h2>'+heading+'</h2><time id="reviewClock"></time></div><p><strong>'+esc(state.players[presenter].name)+'</strong> submitted '+esc(DECK[p.id].name)+'.</p><blockquote>'+math(explanation)+'</blockquote>'+linkList(p.links)+controls+'</section>';
 }
@@ -373,7 +390,8 @@ function review() {
   if(state.peerReview&&p.stage!=='supporter')return peerReviewPanel(p);
   if(p.supportOffer)return supporterReview(p);
   if(state.solo&&state.turn===0){
-    return '<section class="panel review-panel"><h2>Tutor review</h2><blockquote>'+math(p.explanation)+'</blockquote>'+(p.stage?'<p>'+math(briefReview({reason:state.feedback}))+'</p><p>'+math(lessons[DECK[p.id].module][1])+'</p>'+(p.autoRetryAt&&lastSoloAutoRetry!==p.uid?'<p role="status">Your move is saved. The tutor will retry automatically.</p>':p.aiError?btn('soloNext','Retry feedback','primary'):responseType==='revise'?reviewEditor('revise'):btn('revise','Try a revised explanation','primary')):btn('soloNext','Get tutor feedback','primary'))+btn('soloSkip','Withdraw card')+'</section>';
+    const feedback=state.learning?.find(lesson=>lesson.uid===p.uid);
+    return '<section class="panel review-panel"><h2>Tutor review</h2><blockquote>'+math(p.explanation)+'</blockquote>'+(p.stage?'<p>'+math(briefReview({reason:state.feedback}))+'</p>'+connectionFeedback(feedback?.connections,feedback?.neighbors)+'<p>'+math(lessons[DECK[p.id].module][1])+'</p>'+(p.autoRetryAt&&lastSoloAutoRetry!==p.uid?'<p role="status">Your move is saved. The tutor will retry automatically.</p>':p.aiError?btn('soloNext','Retry feedback','primary'):responseType==='revise'?reviewEditor('revise'):btn('revise','Try a revised explanation','primary')):btn('soloNext','Get tutor feedback','primary'))+btn('soloSkip','Withdraw card')+'</section>';
   }
   if(state.solo) return soloOpponentReview(p);
   if(p.stage==='checking'){return '<section class="panel review-panel" role="status"><h2>AI is checking this answer</h2><p class="subtext">Checking the explanation, every claimed connection and all objections. Points are pending. You can continue discussing the question.</p><blockquote>'+math(p.challenge?.text??p.explanation)+'</blockquote>'+(p.reviewJob?.expires<Date.now()?btn('referee','Resume interrupted review','primary'):'<p class="hint">The result and learning example will appear for everyone.</p>')+'</section>';}
@@ -465,7 +483,7 @@ function timeline() {
     reviews:Object.entries(pending.votes).map(([by,v])=>({
       by:Number(by),at:v.at,choice:Array.isArray(v)?(v.length?'agree':'unsure'):v.choice,reason:v.objection||''
     })),
-    waiting:pending.stage==='supporter'?'Awaiting supporter':pending.stage==='appeal'?(pending.tableRuling.verdict==='verified'?'Table vote favors acceptance · Appeal window open':'Table vote favors rejection · Appeal window open'):pending.aiTrigger?'AI review · '+pending.aiTrigger:pending.aiError?'AI review interrupted. Retry is available.':pending.stage==='checking'?'AI is checking the answer and objections…':'Waiting for player reviews…'
+    waiting:pending.stage==='clarify'?'Awaiting clarification':pending.stage==='retry'?'AI review interrupted':pending.stage==='supporter'?'Awaiting supporter':pending.stage==='appeal'?(pending.tableRuling.verdict==='verified'?'Table vote favors acceptance · Appeal window open':'Table vote favors rejection · Appeal window open'):pending.aiTrigger?'AI review · '+pending.aiTrigger:pending.aiError?'AI review interrupted. Retry is available.':pending.stage==='checking'?'AI is checking the answer and objections…':'Waiting for player reviews…'
   }:null;
   const entries=records.map(record=>record.uid===live?.uid?{...record,reviews:live.reviews}:record);
   if(live&&!records.some(record=>record.uid===live.uid))entries.push(live);
@@ -488,11 +506,11 @@ function renderTimelineEntry(entry) {
     const text=entry.kind==='exchange'?'exchanged '+entry.count+' card'+(entry.count===1?'':'s')+' and passed':entry.kind==='timeout'?'ran out of time and passed':entry.kind==='skipped'?'had their turn skipped':'passed their turn';
     return '<article class="move-entry turn-event"'+identity+'><strong>'+esc(name)+'</strong> '+text+'<p class="hint">Round '+entry.round+(entry.kind==='exchange'?' (replacement drawn)':entry.kind==='timeout'?' (cards and score kept)':' (cards kept)')+'</p></article>';
   }
-  const [label,tone]=entry.verdict?(entry.decisionBy&&entry.verdict==='unresolved'?[entry.decisionBy==='none'?'AI review unavailable':'Unresolved','pending']:reviewResult(entry.verdict)):['Submitted','submitted'];
+  const [label,tone]=entry.incomplete?['Move incomplete','declined']:entry.verdict?(entry.decisionBy&&entry.verdict==='unresolved'?[entry.decisionBy==='none'?'AI review unavailable':'Unresolved','pending']:reviewResult(entry.verdict)):['Submitted','submitted'];
   const name=state.players[entry.by]?.name||'Player',reason=briefReview(entry);
   const source=entry.placedBy===undefined?'':' explained a card placed by '+esc(state.players[entry.placedBy].name);
   const awarded=entry.pointsAwarded===undefined?'':'<p class="timeline-reason">'+esc(name)+' earned '+entry.pointsAwarded+' points.</p>';
-  const decision=entry.verdict?'<div class="ai-decision '+tone+'"><strong>'+label+(entry.decisionBy==='table'?' by table vote':tone==='pending'?'':' by AI')+'</strong>'+(reason?'<p class="timeline-reason">'+math(reason)+'</p>':'')+awarded+'</div>':'<p class="hint timeline-waiting" role="status">'+esc(entry.waiting)+'</p>';
+  const decision=entry.verdict?'<div class="ai-decision '+tone+'"><strong>'+label+(entry.decisionBy==='table'?' by table vote':tone==='pending'||entry.incomplete?'':' by AI')+'</strong>'+(reason?'<p class="timeline-reason">'+math(reason)+'</p>':'')+connectionFeedback(entry.connections,entry.neighbors)+awarded+'</div>':'<p class="hint timeline-waiting" role="status">'+esc(entry.waiting)+'</p>';
   const counts=entry.voteTotals;
   const totals=counts?'<p class="hint">'+(counts.agree||0)+' Agree · '+(counts.disagree||0)+' Disagree · '+(counts.unsure||0)+' Unsure'+(counts.absent?' · '+counts.absent+' No vote':'')+'</p>':'';
   const appeal=entry.appeal?'<p class="timeline-reason"><strong>'+esc(state.players[entry.appeal.by]?.name)+' appealed</strong> · '+math(entry.appeal.text)+'</p>':'';
@@ -536,7 +554,9 @@ function updateTurnClock(){
   const supportClock=$('#supportClock');
   const reviewClock=$('#reviewClock'),clock=reviewClock||supportClock||$('#turnClock');
   if(!clock)return;
-  const deadlines={voting:state.pending?.reviewDeadline,appeal:state.pending?.appealDeadline,checking:state.pending?.aiDeadline};
+  const deadlines={voting:state.pending?.reviewDeadline,appeal:state.pending?.appealDeadline,checking:state.pending?.aiDeadline,clarify:state.pending?.followUpDeadline,retry:state.pending?.followUpDeadline};
+  const retryButton=$('[data-action=retryPeerAI]');
+  if(retryButton)retryButton.disabled=Date.now()<state.pending.aiRetryAt;
   const deadline=reviewClock?deadlines[state.pending.stage]:supportClock?state.pending.supportOffer.expires:state.turnDeadline;
   const seconds=Math.max(0,Math.ceil((deadline-Date.now())/1000));
   clock.textContent=Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')+' left';
@@ -642,7 +662,7 @@ async function enter() {
 }
 async function move(action,errorTarget) {
   if(busy)return false;busy=true;
-  if(state?.pending&&['vote','referee','tableDecision','appealMove','skipReviewer','supportAnswer','skipSupporter','challenge','worked','defer','revise'].includes(action.type))action={...action,submissionId:state.pending.uid};
+  if(state?.pending&&['vote','referee','tableDecision','appealMove','skipReviewer','supportAnswer','skipSupporter','challenge','worked','defer','revise','retryPeerAI','closeAIReview'].includes(action.type))action={...action,submissionId:state.pending.uid};
   if(['play','pass','hint'].includes(action.type))action={...action,turnRound:state.round};
   if(action.type==='soloNext')action={...action,turnRound:state.round,turnSeat:state.turn,
     submissionId:state.pending?.uid??null,reviewStage:state.pending?.stage??null};
@@ -772,8 +792,8 @@ document.addEventListener('click',async e=>{
       responseType='appealMove';reviewDraft=state.pending.votes[state.me]?.objection??'';render();$('#response')?.focus();return;
     case 'referee':case 'tableDecision':await move({type:action});return;
     case 'skipSoloReview':
-    case 'worked':case 'defer':await move({type:action});return;
-    case 'revise':responseType='revise';reviewDraft=state.pending.challenge?.text??state.pending.explanation;render();$('#response')?.focus();return;
+    case 'worked':case 'defer':case 'retryPeerAI':case 'closeAIReview':await move({type:action});return;
+    case 'revise':responseType='revise';reviewDraft=state.pending.supportOffer?.text??state.pending.challenge?.text??state.pending.explanation;render();$('#response')?.focus();return;
     case 'uphold':case 'dismiss':
       appealDraft={key:JSON.stringify(state.appeals[0]),accept:action==='uphold',text:''};render();$('#appealReason')?.focus();return;
     case 'cancelAppeal':appealDraft=null;render();return;

@@ -108,17 +108,19 @@ export function storeLearning(s,p,ruling,teaching){
     by:Number(by),at:v.at,choice:Array.isArray(v)?(v.length?'agree':'unsure'):v.choice,reason:v.objection||''
   }));
   const lesson={reviews,uid:p.uid??crypto.randomUUID(),cardId:p.id,neighborIds:p.links.map(l=>l.id),card:DECK[p.id].name,neighbors:p.links.map(l=>DECK[l.id].name),submitted:p.supportOffer?.text??p.challenge?.text??p.explanation,by:p.supportOffer?.text?p.supportOffer.by:p.challenge?.by??s.turn,placedBy:p.supportOffer?.text?s.turn:undefined,verdict:ruling.verdict,decisionBy:ruling.decisionBy,summary:ruling.summary,reason:ruling.reason,createdAt:p.startedAt??Date.now(),round:s.round,...(teaching??{unavailable:true}),attempts:{},revealed:{}};
+  const feedback={connections:ruling.connections,incomplete:ruling.incomplete,revised:p.revised};
+  Object.assign(lesson,feedback);
   const previous=s.learning.find(l=>l.uid===lesson.uid);
   if(!previous)s.learning.push(lesson);
   else if(previous.verdict==='unresolved'&&ruling.rechecked){
-    Object.assign(previous,{verdict:ruling.verdict,summary:ruling.summary,reason:ruling.reason});
+    Object.assign(previous,{verdict:ruling.verdict,summary:ruling.summary,reason:ruling.reason,...feedback});
     if(previous.unavailable&&teaching)Object.assign(previous,teaching,{unavailable:false});
     return previous;
   }
   return lesson;
 }
 
-const PEER_REVIEW_MS=45000, PEER_APPEAL_MS=20000, PEER_AI_MS=30000;
+const PEER_REVIEW_MS=45000, PEER_APPEAL_MS=20000, PEER_AI_MS=30000, PEER_CLARIFY_MS=25000, PEER_RETRY_MS=15000;
 function reviewPresenter(s){return s.pending.supportOffer?.text?s.pending.supportOffer.by:s.pending.challenge?.by??s.turn;}
 function reviewSeats(s){const presenter=reviewPresenter(s);return s.players.flatMap((_,i)=>i===presenter?[]:[i]);}
 export function peerReviewTotals(p){
@@ -133,6 +135,7 @@ function startPeerReview(p,now=Date.now()){
 }
 function startPeerAI(p,trigger,now){
   p.stage='checking';p.aiTrigger=trigger;p.aiDeadline=now+PEER_AI_MS;
+  delete p.followUpDeadline;delete p.aiRetryAt;delete p.ruling;
   p.objections=Object.entries(p.votes).flatMap(([by,v])=>v.choice==='disagree'?[p.appeal?.by===Number(by)?p.appeal.text:v.objection]:[]);
   if(p.appeal&&p.votes[p.appeal.by]?.choice!=='disagree')p.objections.push(p.appeal.text);
 }
@@ -146,15 +149,22 @@ export function finishPeerReview(s,ruling){
   log(s,(ruling.decisionBy==='table'?'Table decision':ruling.decisionBy==='ai'?'AI decision':'Review')+' · '+ruling.summary);
   finishReview(s,ruling.verdict==='verified'?p.links:[],{allowSupport:ruling.verdict==='incorrect',unresolved:ruling.verdict==='unresolved'});
 }
-export function settlePeerAI(s,ruling){
-  const p=s.pending;
+export function settlePeerAI(s,ruling,{retryable=false,retryAt=0}={}){
+  const p=s.pending,now=Date.now();
   if(ruling&&ruling.verdict!=='unresolved'){
+    if(!p.tableRuling&&!p.revised&&ruling.incomplete&&ruling.connections.some(c=>c.status==='supported')){
+      p.stage='clarify';p.followUpDeadline=now+PEER_CLARIFY_MS;
+      p.ruling={...ruling,decisionBy:'ai'};
+      return;
+    }
     finishPeerReview(s,{...ruling,summary:ruling.summary||ruling.reason,decisionBy:'ai'});
   }else if(p.tableRuling){
     finishPeerReview(s,{...p.tableRuling,appealStatus:'Appeal could not be decided by AI. The table result stands.'});
+  }else if(retryable&&!p.aiRetried&&retryAt<now+PEER_RETRY_MS){
+    p.stage='retry';p.followUpDeadline=now+PEER_RETRY_MS;p.aiRetryAt=retryAt;
   }else{
     const summary=ruling?.summary||'AI review was unavailable. The card was returned without points.';
-    finishPeerReview(s,{verdict:'unresolved',decisionBy:'none',summary,reason:summary});
+    finishPeerReview(s,{...ruling,verdict:'unresolved',decisionBy:ruling?'ai':'none',summary,reason:ruling?.reason||summary});
   }
 }
 function closePeerVotes(s,now){
@@ -185,6 +195,8 @@ export function syncTurnClock(s,now=Date.now()){
     if(p.stage==='voting'&&now>=p.reviewDeadline){closePeerVotes(s,now);return true;}
     if(p.stage==='appeal'&&now>=p.appealDeadline){finishPeerReview(s,p.tableRuling);return true;}
     if(p.stage==='checking'&&p.aiDeadline&&now>=p.aiDeadline){settlePeerAI(s);return true;}
+    if(p.stage==='clarify'&&now>=p.followUpDeadline){finishPeerReview(s,p.ruling);return true;}
+    if(p.stage==='retry'&&now>=p.followUpDeadline){settlePeerAI(s);return true;}
   }
   if(s.phase==='review'&&s.pending?.stage==='supporter'&&now>=s.pending.supportOffer.expires){
     skipSupporter(s,'Supporter opportunity expired. The card returned to its owner.');
@@ -283,6 +295,27 @@ export function act(s,who,a) {
   }
   if(s.peerReview&&s.phase==='review'){
     const p=s.pending,now=Date.now();
+    if(['clarify','retry'].includes(p.stage)&&['revise','retryPeerAI','closeAIReview'].includes(a.type)){
+      requireThat(who===reviewPresenter(s)&&now<p.followUpDeadline,'Only the presenter can respond while this review is open.');
+      if(a.type==='closeAIReview'){
+        if(p.stage==='clarify')finishPeerReview(s,p.ruling);
+        else settlePeerAI(s);
+        return;
+      }
+      if(a.type==='retryPeerAI'){
+        requireThat(p.stage==='retry'&&now>=p.aiRetryAt,'The referee is cooling down. Try again when the timer allows.');
+        p.aiRetried=true;
+        startPeerAI(p,'AI review retry',now);return;
+      }
+      const text=short(a.text,1200);
+      const original=p.supportOffer?.text??p.challenge?.text??p.explanation;
+      requireThat(p.stage==='clarify'&&text&&text!==original,'Add the missing explanation before resubmitting.');
+      if(p.supportOffer?.text)p.supportOffer.text=text;
+      else if(p.challenge)p.challenge.text=text;
+      else p.explanation=text;
+      p.revised=true;p.uid=crypto.randomUUID();
+      startPeerAI(p,'Clarified explanation',now);return;
+    }
     if(a.type==='appealMove'){
       requireThat(p.stage==='appeal'&&now<p.appealDeadline&&canAppeal(s,who),'This move is not open for your appeal.');
       const text=short(a.text,500);
@@ -415,7 +448,7 @@ export function act(s,who,a) {
   if (voters.every(i=>Object.hasOwn(p.votes,i))) {if(s.aiRequired){p.stage='checking';p.objections=[];}else finishReview(s,p.links.filter(l=>voters.every(i=>p.votes[i].includes(l.pos))));}
 }
 export function view(s,me) {
-  const {deck,discard,players,hints,learning,...shared}=s;
+  const {deck,discard,players,hints,learning,tutorAttempts,...shared}=s;
   if(s.opening){
     const {votes,priority,...opening}=s.opening;
     shared.opening={...opening,ballots:Object.keys(votes).length,myVote:votes[me]};
@@ -424,6 +457,10 @@ export function view(s,me) {
     const p=s.pending;
     shared.pending={...p,canAppeal:p.stage==='appeal'&&canAppeal(s,me),voteCount:Object.keys(p.votes).length};
     if(p.stage==='voting')shared.pending.votes=Object.hasOwn(p.votes,me)?{[me]:p.votes[me]}:{};
+  }
+  if(s.solo&&s.pending?.tutorAssessment){
+    shared.pending={...s.pending};
+    delete shared.pending.tutorAssessment;
   }
   shared.learning=(learning??[]).map(({attempts,revealed,solution,...lesson})=>({...lesson,attempt:attempts?.[me],solution:attempts?.[me]||revealed?.[me]?solution:undefined,answeredCount:Object.keys(attempts??{}).length}));
   return {...shared,hint:hints?.[me],hintsLeft:Math.max(0,(s.options.hintLimit??3)-(players[me].hintsUsed??0)),rescues:players[me].rescue??0,me,deckCount:deck.length,discardCount:discard.length,hand:players[me].hand,players:players.map(p=>({name:p.name,score:p.score,count:p.hand.length,online:p.token===null||Date.now()-(p.lastSeen??0)<90000}))};

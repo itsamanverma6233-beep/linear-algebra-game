@@ -59,17 +59,17 @@ export async function api(request,db,secret,services={}) {
     return {uid:p.uid,id:p.reviewJob.id,peer:s.peerReview,p:{...structuredClone(p),compactLesson:true,...(s.peerReview?{voteTotals:peerReviewTotals(p)}:{})}};
   };
   const runReview=async job=>{
-      let ruling,error,retryAt;
+      let ruling,error,retryAt,providerUnavailable;
       try{
         const ask=job.peer?(messages,key,send,options)=>tutorJson(messages,key,send,options,job.p.aiDeadline):undefined;
         ruling=await (services.assess??assessExplanation)(job.p,secret,ask);
-      }catch(e){error=e.name==='RuleError'?e.message:'AI review unavailable. Retry or save the appeal.';retryAt=e.retryAt;}
+      }catch(e){error=e.name==='RuleError'?e.message:'AI review unavailable. Retry or save the appeal.';retryAt=e.retryAt;providerUnavailable=e.providerUnavailable;}
       let saved=false,committedRuling=false,acceptedLesson;
       for(let retry=0;retry<24;retry++){
         const latest=await read(),s=JSON.parse(latest.data),p=s.pending;
         if(p?.uid!==job.uid||p.reviewJob?.id!==job.id){saved=true;break;}
         delete p.reviewJob;
-        if(s.peerReview)settlePeerAI(s,Date.now()<p.aiDeadline?ruling:undefined);
+        if(s.peerReview)settlePeerAI(s,Date.now()<p.aiDeadline?ruling:undefined,{retryable:providerUnavailable,retryAt});
         else if(error){p.stage='dispute';p.aiError=error;p.aiRetryAt=retryAt;s.log.push('AI review needs a retry · '+error);}
         else{
           p.ruling=ruling;p.stage='dispute';
@@ -142,7 +142,7 @@ export async function api(request,db,secret,services={}) {
       if(!aiResponses.has(prompt))aiResponses.set(prompt,(services.ask??tutorJson)(messages,key,send,options));
       return aiResponses.get(prompt);
     };
-    const boundActions=['vote','skipReviewer','referee','tableDecision','appealMove','supportAnswer','skipSupporter','challenge','revise','worked','defer'];
+    const boundActions=['vote','skipReviewer','referee','tableDecision','appealMove','supportAnswer','skipSupporter','challenge','revise','retryPeerAI','closeAIReview','worked','defer'];
     // Short state mutations are retried against the latest revision. Vote identities
     // prevent a retry from ever applying to a different explanation.
     for(let retry=0;retry<16;retry++){
