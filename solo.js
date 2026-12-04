@@ -83,7 +83,7 @@ export async function soloStep(s,a,secret,ask=tutorJson,{deferTeaching=false}={}
   for(const m of practiceMoves(s,pairings)){
     if(Date.now()>=deadline)break;
     try{
-      const answer=await teach('Explain how the played card connects to each neighbor in plain language. Either card can be the premise. Use a short definition, a qualified implication, or a simple example. Check assumptions and arithmetic. An invertible matrix need not be orthogonal: generally Aᵀ is not A⁻¹. A pivot only in the augmented column proves inconsistency. Write matrices as [[1,2],[3,4]]. Set playable to false if you see no valid connection.',{card:cardEvidence(m.id),neighbors:m.links.map(l=>cardEvidence(l.id))},{deadline});
+      const answer=await teach('Explain how the played card connects to each neighbor in plain language. Either card can be the premise. Prefer a short definition or a qualified implication; an example is optional. Check assumptions and arithmetic. Invertibility alone does not imply Aᵀ = A⁻¹. A pivot is the first nonzero entry of an echelon row in the given column order; a pivot in the augmented right-hand-side column proves inconsistency. Write matrices as [[1,2],[3,4]]. Set playable to false if you see no valid connection.',{card:cardEvidence(m.id),neighbors:m.links.map(l=>cardEvidence(l.id))},{deadline});
       if(answer.playable===false){pairings.push(m.pairing);continue;}
       const ruling=await assessExplanation({...m,explanation:answer.text},secret,
         (messages,key,send,options)=>ask(messages,key,send,{...options,deadline}),{draft:true});

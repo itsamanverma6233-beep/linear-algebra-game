@@ -705,7 +705,8 @@ test('solo tutor tries another pairing before showing a move and remembers rejec
      attempted.push(JSON.stringify(evidence));
      return {playable:true,text:attempted.length===1?'A transpose is always its inverse.':'A valid short connection.'};
    }
-   const valid=evidence.submittedExplanation!=='A transpose is always its inverse.';
+   const valid=evidence.submittedExplanation!=='A transpose is always its inverse.'||
+     !messages[0].content.includes('fresh accuracy check of every sentence');
    return {reason:'Draft checked.',connections:evidence.requiredConnections.map(({index})=>({index,status:valid?'supported':'false',quote:evidence.submittedExplanation,reason:'The explanation was checked.'})),objections:[]};
  };
  await soloStep(s,{type:'soloNext'},'test',tutor);

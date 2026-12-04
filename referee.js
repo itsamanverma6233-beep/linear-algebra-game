@@ -116,7 +116,13 @@ If the grounds for an appeal of acceptance identify a real mathematical defect, 
   });
   if(p.recheckSolo)return finalCheck();
   const first=await check(messages);
-  if(draft)return first;
+  if(draft){
+    if(first.verdict!=='verified')return first;
+    return check([
+      {role:'system',content:reviewInstruction+' This is a tutor-generated draft that a student has not seen. Perform a fresh accuracy check of every sentence, including examples and extra claims even when one sentence already connects the cards. Recompute calculations. In row echelon form the pivot is the first nonzero coefficient in a row, in the given variable order; solving for a different variable does not move that pivot. A nonzero constant plus a combination of the free variables is affine in those variables. Recompute transposes and distinguish invertibility from orthogonality. Mark a connection false if the draft teaches a false claim relevant to it. Mark it uncertain if you cannot verify the worked reasoning. Do not propose a correction as evidence for approval.'},
+      messages[1]
+    ]);
+  }
   if(first.verdict==='unresolved')return finalCheck();
   const focus=first.verdict==='verified'
     ?'Independently look for a specific error, missing link or genuine counterexample to the full stated claim.'
