@@ -2,13 +2,19 @@ import {DECK} from './public/deck.js';
 import {requireThat} from './game.js';
 
 export function reviewEvidence(p){
+  const appeal=p.appeal&&p.tableRuling?{
+    tableVerdict:p.tableRuling.verdict,
+    grounds:p.appeal.text
+  }:null;
   return {
     playedCardName:DECK[p.id].name,
     playedCard:DECK[p.id].statement??DECK[p.id].name,
     requiredConnections:p.links.map((link,index)=>({index,name:DECK[link.id].name,concept:DECK[link.id].statement??DECK[link.id].name})),
     submittedExplanation:p.supportOffer?.text??p.challenge?.text??p.explanation,
     supportingExplanation:p.challenge||p.supportOffer?'':p.support?.text??'',
-    objections:p.objections??[],
+    // Keep the original ballots separate from the argument about the table ruling.
+    objections:appeal?Object.values(p.votes).filter(vote=>vote.choice==='disagree').map(vote=>vote.objection):p.objections??[],
+    ...(appeal?{appeal}:{}),
     ...(p.voteTotals?{voteTotals:p.voteTotals}:{})
   };
 }
@@ -61,7 +67,13 @@ Check every claimed link and reject false claims, unrelated answers or missing l
 For each supported connection quote an exact substring of the player's or supporter's explanation that states the valid link or its justification. Check every objection independently: valid means it reveals an actual defect in the submitted answer; invalid means explain why it fails to establish a defect, including any mistaken counterexample.
 Keep the overall reason to one short sentence identifying the decisive mathematical point.
 Return JSON with reason, connections [{index,status:"supported"|"false"|"missing",quote,reason}], objections [{index,status:"valid"|"invalid",reason}]. Use each required zero-based index exactly once. Include an empty objections array when none. Never invent citations. Give a decisive review. Use missing when the submission does not establish the link and name the specific missing relationship or assumption. Reserve false for a claim you can show is mathematically wrong.`;
-  const messages=[{role:'system',content:instruction},{role:'user',content:JSON.stringify(evidence)}];
+  const appealInstruction=evidence.appeal?`
+This is an appeal. The table verdict is procedural context only. If it was incorrect, the appeal grounds defend the original explanation; do not treat them as a reviewer objection. If it was verified, the grounds challenge the acceptance; evaluate them alongside the original objections. Grounds can point to evidence but cannot add a premise to, or rewrite, the graded explanation.
+Before rejecting, locate the exact claim and read its full sentence, including preceding qualifications such as "if", dimensions, and quantifiers. A missing assumption must be absent from both the original explanation and the card premises. A counterexample must satisfy every stated condition.
+For example, accept "If A has n rows, then rank A = n exactly when its column space is all of ℝⁿ." Having n rows is explicit, and full row rank is sufficient for rectangular matrices. "This requires a square matrix" is an invalid objection. Check a different claim with different premises on its own merits.
+If the grounds for an appeal of acceptance identify a real mathematical defect, explain it in the corresponding connection's reason. The objections array still corresponds only to the original reviewer objections.`:'';
+  const reviewInstruction=instruction+appealInstruction;
+  const messages=[{role:'system',content:reviewInstruction},{role:'user',content:JSON.stringify(evidence)}];
   const check=async messages=>{
     let invalid;
     for(let attempt=0;attempt<2;attempt++){
@@ -72,7 +84,7 @@ Return JSON with reason, connections [{index,status:"supported"|"false"|"missing
   };
   const finalCheck=async()=>{
     const final=await check([
-      {role:'system',content:instruction+' This is the final independent review. Resolve each link from the exact card premises and the original submission. Give the decisive mathematical fact, counterexample, or missing assumption in the reason for each link.'},
+      {role:'system',content:reviewInstruction+' This is the final independent review. Resolve each link from the exact card premises and the original submission. Give the decisive mathematical fact, counterexample, or missing assumption in the reason for each link.'},
       messages[1]
     ]);
     if(final.verdict!=='unresolved')return {...final,rechecked:true};
@@ -98,6 +110,12 @@ Return JSON with reason, connections [{index,status:"supported"|"false"|"missing
   };
   if(p.recheckSolo)return finalCheck();
   let first=await check(messages);
+  if(evidence.appeal&&first.verdict==='incorrect'){
+    return check([
+      {role:'system',content:reviewInstruction+' Independently re-read every stated condition before finalizing this appeal. Reconstruct the precise conditional claim from the original wording. If you cannot establish a defect, use uncertain rather than rejecting on speculation.'},
+      messages[1]
+    ]);
+  }
   if(first.verdict==='incorrect'&&first.connections.length===1&&first.connections[0].status==='missing'&&first.objections.every(o=>o.status==='invalid')){
     // Give a short single-link answer a fresh reading before rejecting it as missing.
     const reread=await check([
@@ -109,7 +127,7 @@ Return JSON with reason, connections [{index,status:"supported"|"false"|"missing
   }
   if(first.verdict!=='verified')return first.verdict==='unresolved'?finalCheck():first;
   // Independently audit only proposed approvals to reduce false acceptance.
-  const audit=[{role:'system',content:instruction+' Perform a fresh skeptical audit. Check the actual stated link using the card premises. Look for a genuine mathematical counterexample, and apply the same standard for a concise direct consequence.'},{role:'user',content:JSON.stringify(evidence)}];
+  const audit=[{role:'system',content:reviewInstruction+' Perform a fresh skeptical audit. Check the actual stated link using the card premises. Look for a genuine mathematical counterexample, and apply the same standard for a concise direct consequence.'},messages[1]];
   const second=await check(audit);
   if(second.verdict!=='verified')return finalCheck();
   return first;

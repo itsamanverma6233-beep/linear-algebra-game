@@ -320,9 +320,10 @@ function linkList(links,which,chosen) {
 }
 function reviewEditor(kind) {
   const fields={
-    agreement:['Reason for agreeing (optional)','Add a comment, or leave this blank.','Confirm agreement',500],
     objection:['Why do you disagree?','Point out a false claim, missing condition, or counterexample.','Submit disagreement',500],
-    appealMove:['Your mathematical objection','Point out a false claim, missing condition, or counterexample.','Send appeal to AI',500],
+    appealMove:state.pending?.tableRuling?.verdict==='incorrect'
+      ?['Why should this move be accepted?','Point to the part of your explanation that answers the objection.','Send appeal to AI',500]
+      :['Your mathematical objection','Point out a false claim, missing condition, or counterexample.','Send appeal to AI',500],
     revise:['Your revised explanation','Explain how the cards connect.','Submit revision',1200],
     supportAnswer:['Your explanation','Explain how the placed card connects to the grid.','Submit explanation',1200],
     challenge:['Your alternative explanation','Explain how the cards connect.','Submit challenge',1200],
@@ -360,7 +361,7 @@ function peerReviewPanel(p) {
     controls='<p class="hint">'+p.voteCount+' of '+(state.players.length-1)+' reviews received. Votes and comments appear when review closes.'+(voted?' Your vote is recorded.':'')+'</p>'+
       (canVote&&!responseType?'<div class="actions">'+btn('approve','Agree','primary')+btn('reject','Disagree')+btn('unsure','Unsure')+'</div>':'')+
       (canVote&&!p.supportOffer&&!p.challenge&&state.options.challenge&&!state.challengeUsed&&!responseType?btn('challenge','Challenge explanation','textbtn'):'')+
-      (canVote&&['agreement','objection','challenge'].includes(responseType)?reviewEditor(responseType):'');
+      (canVote&&['objection','challenge'].includes(responseType)?reviewEditor(responseType):'');
   }else if(p.stage==='appeal'){
     controls='<p>'+esc(p.tableRuling.verdict==='verified'?'The table voted to accept.':'The table voted to reject.')+' The result becomes final when the appeal window closes.</p>'+
       (p.canAppeal?(responseType==='appealMove'?reviewEditor('appealMove'):btn('appealMove',p.votes[state.me]?.choice==='disagree'?'Appeal with my objection':'Appeal the decision','primary')):'');
@@ -763,9 +764,9 @@ document.addEventListener('click',async e=>{
       await move({type:'play',id:selected,x,y,links:chosenLinks,text:explanation});return;
     }
     case 'approve':case 'reject':case 'unsure':{
-      if(action==='approve'&&!state.solo){responseType='agreement';reviewDraft='';render();$('#response')?.focus();return;}
       if(action==='reject'){responseType='objection';reviewDraft='';render();$('#response')?.focus();return;}
-      await move({type:'vote',choice:action==='approve'?'agree':'unsure',links:action==='approve'?(state.solo?state.pending.links.map(l=>l.pos):reviewLinks):[]});return;
+      const links=action==='approve'?(state.solo?null:reviewLinks)??state.pending.links.map(l=>l.pos):[];
+      await move({type:'vote',choice:action==='approve'?'agree':'unsure',links});return;
     }
     case 'appealMove':
       responseType='appealMove';reviewDraft=state.pending.votes[state.me]?.objection??'';render();$('#response')?.focus();return;
@@ -790,7 +791,6 @@ document.addEventListener('click',async e=>{
     case 'cancelResponse':responseType='';render();return;
     case 'submitResponse':{
       const text=reviewDraft.trim(),objection=['objection','appealMove'].includes(responseType);
-      if(responseType==='agreement'){if(await move({type:'vote',choice:'agree',links:reviewLinks??state.pending.links.map(l=>l.pos),text},'responseError')){responseType='';reviewDraft='';render();}return;}
       if(text.length<(objection?5:1)){showInlineError('responseError',objection?'Give a mathematical reason or counterexample.':responseType==='rescue'?'Write a hint for the presenter.':'Write your explanation.');$('#response')?.focus();return;}
       if(await move(responseType==='objection'?{type:'vote',choice:'disagree',text,links:[]}:{type:responseType,text},'responseError')){responseType='';reviewDraft='';render();}
       return;

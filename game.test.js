@@ -625,6 +625,36 @@ test('six seats apply the decided-vote formula, conceal early votes, and reuse a
  assert.equal((await t.appeal(1,reason)).status,409);
 });
 
+test('an appeal rechecks an explicitly qualified claim without counting the presenter’s defense as an objection',async()=>{
+ const explanation='If A has n rows, then rank A = n exactly when its column space is all of ℝⁿ.';
+ const objection='I think this requires a square matrix.';
+ const grounds='The answer already says A has n rows. A rectangular matrix can also have full row rank.';
+ const pending={
+   id:DECK.findIndex(card=>card.name==='rank A = n'),
+   links:[{id:DECK.findIndex(card=>card.name==='Col A = ℝⁿ')}],
+   explanation,
+   votes:{1:{choice:'disagree',objection}},
+   tableRuling:{verdict:'incorrect'},
+   appeal:{by:0,text:grounds},
+   objections:[objection,grounds]
+ };
+ let calls=0;
+ const result=await assessExplanation(pending,'test',async messages=>{
+   calls++;
+   const evidence=JSON.parse(messages[1].content);
+   assert.equal(evidence.submittedExplanation,explanation);
+   assert.deepEqual(evidence.objections,[objection]);
+   assert.deepEqual(evidence.appeal,{tableVerdict:'incorrect',grounds});
+   if(!messages[0].content.includes('Independently re-read')){
+     return {reason:'The row count is missing.',connections:[{index:0,status:'missing',reason:'A must have n rows.'}],objections:[{index:0,status:'valid',reason:'The row count is unspecified.'}]};
+   }
+   const reason='The explanation explicitly assumes n rows, and full row rank does not require a square matrix.';
+   return {reason,connections:[{index:0,status:'supported',quote:explanation,reason}],objections:[{index:0,status:'invalid',reason}]};
+ });
+ assert.equal(result.verdict,'verified');
+ assert.equal(calls,2);
+});
+
 test('routine votes accept the move without AI grading and teach only the accepted links',async()=>{
  for(const mode of ['strict','adjacent','flexible']){
    const t=await peerTable(2,{mode});const d=await t.vote(1,'agree');
