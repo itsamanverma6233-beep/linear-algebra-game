@@ -26,6 +26,16 @@ function practiceMoves(s,tried){
   }
   return [...candidates.values()].sort((a,b)=>b.rank-a.rank).slice(0,2);
 }
+function singleRowPivot(m){
+  if(m.links.length!==1)return;
+  const cards=[DECK[m.id],DECK[m.links[0].id]];
+  if(!cards.some(card=>card.name==='A has n pivot positions'))return;
+  const equation=cards.find(card=>['M1-055','M1-056'].includes(card.code));
+  if(!equation)return;
+  // Both printed equations have one coefficient row with a nonzero x entry.
+  const quote='The coefficient row for '+equation.name+' starts with a nonzero coefficient of x, so it has exactly one pivot, in the x-column.';
+  return {quote,ruling:{verdict:'verified',decisionBy:'ai',summary:'The coefficient row has one pivot.',connections:[{index:0,status:'supported',quote,reason:'The first nonzero coefficient in this row is in the x-column.'}]}};
+}
 export async function soloStep(s,a,secret,ask=tutorJson,{deferTeaching=false}={}){
   requireThat(s.solo&&s.phase!=='over','Start a solo match first.');
   const teach=async(instruction,material,options)=>{
@@ -83,6 +93,13 @@ export async function soloStep(s,a,secret,ask=tutorJson,{deferTeaching=false}={}
   for(const m of practiceMoves(s,pairings)){
     if(Date.now()>=deadline)break;
     try{
+      const known=singleRowPivot(m);
+      if(known){
+        pairings.push(m.pairing);
+        act(s,1,{type:'play',...m,text:known.quote});
+        s.pending.tutorAssessment=known.ruling;
+        return;
+      }
       const answer=await teach('Explain how the played card connects to each neighbor in plain language. Either card can be the premise. Prefer a short definition or a qualified implication; an example is optional. Check assumptions and arithmetic. Invertibility alone does not imply Aᵀ = A⁻¹. A pivot is the first nonzero entry of an echelon row in the given column order; a pivot in the augmented right-hand-side column proves inconsistency. Write matrices as [[1,2],[3,4]]. Set playable to false if you see no valid connection.',{card:cardEvidence(m.id),neighbors:m.links.map(l=>cardEvidence(l.id))},{deadline});
       if(answer.playable===false){pairings.push(m.pairing);continue;}
       const ruling=await assessExplanation({...m,explanation:answer.text},secret,

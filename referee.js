@@ -14,7 +14,9 @@ const conceptReferences={
   'Invertibility':'A square matrix is invertible exactly when it has a two-sided inverse.',
   'Inverse of a Matrix':'For an inverse B of A, AB = BA = I. Transposing an invertible matrix preserves invertibility, but Aᵀ = A⁻¹ only for an orthogonal matrix over the reals.',
   'Projection Matrix':'A projection satisfies P² = P. An orthogonal projection additionally satisfies Pᵀ = P over the reals.',
-  'Pivot Position':'A pivot position is a leading-entry position found by row reduction. A pivot in the augmented right-hand-side column is the inconsistency test.'
+  'Pivot Position':'A pivot position is a leading-entry position found by row reduction. A pivot in the augmented right-hand-side column is the inconsistency test.',
+  'A has n pivot positions':'The number of pivots is n. Every column has a pivot only if there are n columns; every row has a pivot only if there are n rows.',
+  'Ax = b has a solution for each b in ℝⁿ':'The map reaches every vector in the n-dimensional codomain. Inside this statement alone, A need not be square or one-to-one.'
 };
 
 export function cardEvidence(id){

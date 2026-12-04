@@ -720,6 +720,17 @@ test('solo tutor tries another pairing before showing a move and remembers rejec
  assert.equal(s.learning[0].verdict,'verified');
 });
 
+test('the solo tutor identifies the x-column pivot of an explicitly printed single equation',async()=>{
+ const s=createRoom('SOLOAA','Learner','human');startSolo(s,'intermediate');
+ s.turn=1;s.board={'0,0':97};s.players[1].hand=[55];
+ let modelCalls=0;
+ await soloStep(s,{type:'soloNext'},'test',async()=>{modelCalls++;throw Error('Unexpected call');});
+ assert.equal(s.pending.id,55);
+ assert.match(s.pending.explanation,/exactly one pivot, in the x-column/);
+ assert.equal(s.pending.tutorAssessment.verdict,'verified');
+ assert.equal(modelCalls,0);
+});
+
 test('routine votes accept the move without AI grading and teach only the accepted links',async()=>{
  for(const mode of ['strict','adjacent','flexible']){
    const t=await peerTable(2,{mode});const d=await t.vote(1,'agree');
